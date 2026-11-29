@@ -1,0 +1,31 @@
+from typing import Literal, Required, TypedDict
+
+
+class SimilarCase(TypedDict):
+    complaint_id: str
+    product: str
+    issue: str
+    score: float
+
+
+class AgentState(TypedDict, total=False):
+    complaint_id: Required[str]
+    narrative: Required[str]
+    run_id: str
+    tags: list[str]
+
+    product: str
+    issue: str
+    confidence: float
+
+    similar_cases: list[SimilarCase]
+    stats: dict[str, float]
+
+    decision: Literal["draft", "escalate", "refuse"]
+    reason: str
+    draft: str
+    check_passed: bool
+    check_notes: str
+    failures: int
+
+    tokens: int
