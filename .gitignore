@@ -9,3 +9,4 @@ data/
 logs/
 
 mlruns/
+mlflow.db
