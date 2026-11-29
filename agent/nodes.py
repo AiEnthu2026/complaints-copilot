@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from agent import llm
+from agent import llm, rules
 from agent.state import AgentState
 from agent.labels import ISSUES
 
@@ -69,6 +69,8 @@ DRAFT_PROMPT = (
     "and never mention other customers or internal case IDs. (2) reviewer_note: for the "
     "internal reviewer, explain how similar past cases were handled, citing their IDs in "
     "[brackets], and use the statistics provided. Put every ID you cite in cited_ids. "
+    "When you cite a case, name its company. Never describe cases from other companies as "
+    "this company's pattern. "
     "Use only the information provided."
 )
 
@@ -95,4 +97,43 @@ def draft(state: AgentState) -> dict:
         user += f"\n\nYour previous draft failed review: {state.get('check_notes')}. Fix this."
     result, tokens = llm.structured(Draft, [("system", DRAFT_PROMPT), ("user", user)])
     return {"draft": result.customer_reply, "reviewer_note": result.reviewer_note,
-            "cited_ids": result.cited_ids, "tokens": state.get("tokens", 0) + tokens}
+            "cited_ids": result.cited_ids, "tokens": state.get("tokens", 0) + tokens}    
+
+
+CHECK_PROMPT = (
+    "You review a draft for a bank complaints team before a human sees it. Fail it if the "
+    "customer_reply promises a refund, credit or specific outcome; if the customer_reply mentions "
+    "other customers or case IDs; if the reviewer_note attributes a cited case to a different "
+    "company than the case data shows, or describes other companies' cases as this company's "
+    "pattern; if the reviewer_note states anything else that contradicts the case data; or if "
+    "the reply does not address the complaint. List each problem in issues."
+)
+
+
+class CheckResult(BaseModel):
+    issues: list[str]
+    passed: bool
+
+
+def citation_issues(state: AgentState) -> list[str]:
+    known = {c["complaint_id"] for c in state.get("similar_cases", [])}
+    issues = [f"cited unknown case {cid}" for cid in state.get("cited_ids", []) if cid not in known]
+    issues += [f"customer reply mentions case {cid}" for cid in known if cid in state.get("draft", "")]
+    return issues
+
+
+def self_check(state: AgentState) -> dict:
+    issues = citation_issues(state)
+    user = (f"<complaint>{state['narrative']}</complaint>\n\n{_context(state)}\n\n"
+            f"<customer_reply>{state['draft']}</customer_reply>\n\n"
+            f"<reviewer_note>{state['reviewer_note']}</reviewer_note>")
+    result, tokens = llm.structured(CheckResult, [("system", CHECK_PROMPT), ("user", user)])
+    if not result.passed:
+        issues += result.issues
+    passed = not issues
+    failures = state.get("failures", 0) + (0 if passed else 1)
+    update = {"check_passed": passed, "check_notes": "; ".join(issues) or "ok",
+              "failures": failures, "tokens": state.get("tokens", 0) + tokens}
+    if not passed and rules.out_of_attempts(failures):
+        update |= {"decision": "escalate", "reason": "self-check failed after retry: " + "; ".join(issues)}
+    return update  

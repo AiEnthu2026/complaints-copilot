@@ -8,6 +8,11 @@ HIGH_RISK_ISSUES = {
 }
 SPIKE_MIN_RECENT = 20
 SPIKE_RATIO = 1.5
+MAX_FAILURES = 2
+
+
+def out_of_attempts(failures: int) -> bool:
+    return failures >= MAX_FAILURES
 
 
 def confidence(similar_cases: list[dict], issue: str) -> float:

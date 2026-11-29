@@ -4,9 +4,7 @@ from agent import rules
 from agent.state import AgentState
 from agent.tools import sql, vector
 
-from agent.nodes import draft, guard, triage
-
-MAX_FAILURES = 2
+from agent.nodes import draft, guard, self_check, triage
 
 
 def retrieve(state: AgentState) -> dict:
@@ -22,20 +20,6 @@ def stats(state: AgentState) -> dict:
 
 def decide(state: AgentState) -> dict:
     return rules.decide(state)
-
-
-def out_of_attempts(failures: int) -> bool:
-    return failures >= MAX_FAILURES
-
-
-def self_check(state: AgentState) -> dict:
-    passed = True
-    failures = state.get("failures", 0) + (0 if passed else 1)
-    update = {"check_passed": passed, "check_notes": "stub", "failures": failures}
-    if not passed and out_of_attempts(failures):
-        update["decision"] = "escalate"
-        update["reason"] = "self-check failed after retry"
-    return update
 
 
 def log(state: AgentState) -> dict:
