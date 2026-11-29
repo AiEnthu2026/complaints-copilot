@@ -1,3 +1,5 @@
+import mlflow
+
 from databricks import sql
 
 from agent import config
@@ -25,6 +27,7 @@ def _fetchone(statement: str, params: dict):
             return cur.fetchone()
 
 
+@mlflow.trace(span_type="TOOL")
 def get_stats(issue: str, company: str) -> dict[str, float]:
     row = _fetchone(STATS_SQL, {"issue": issue, "company": company})
     return {k: float(v or 0) for k, v in row.asDict().items()}

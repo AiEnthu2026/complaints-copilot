@@ -1,3 +1,5 @@
+import mlflow
+
 from functools import lru_cache
 
 from databricks.ai_search.client import AISearchClient
@@ -26,6 +28,7 @@ def embed(text: str) -> list[float]:
     return resp.data[0].embedding
 
 
+@mlflow.trace(span_type="RETRIEVER")
 def search(text: str, k: int = 5, exclude_id: int | None = None) -> list[dict]:
     res = _index().similarity_search(query_vector=embed(text), columns=COLUMNS, num_results=k + 1)
     cols = [c["name"] for c in res["manifest"]["columns"]]

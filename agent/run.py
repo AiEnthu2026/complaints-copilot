@@ -1,10 +1,12 @@
 import sys, time, uuid
 
+from agent import tracing
 from agent.graph import build
 from agent.tools.sql import get_complaint
 
 
 def main():
+    tracing.enable()
     cid = int(sys.argv[1])
     complaint = get_complaint(cid)
     if complaint is None:
