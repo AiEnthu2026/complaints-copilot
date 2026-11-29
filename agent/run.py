@@ -1,5 +1,4 @@
-import sys
-import uuid
+import sys, time, uuid
 
 from agent.graph import build
 from agent.tools.sql import get_complaint
@@ -11,7 +10,7 @@ def main():
     if complaint is None:
         raise SystemExit(f"complaint {cid} not found in Gold")
     true_issue = complaint.pop("true_issue")
-    build().invoke({**complaint, "run_id": str(uuid.uuid4())})
+    build().invoke({**complaint, "run_id": str(uuid.uuid4()), "started_at": time.time()})
     print("CFPB label:", true_issue)
 
 

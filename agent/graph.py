@@ -1,10 +1,11 @@
+import json
+
 from langgraph.graph import END, START, StateGraph
 
-from agent import rules
+from agent import audit, rules
+from agent.nodes import draft, guard, self_check, triage
 from agent.state import AgentState
 from agent.tools import sql, vector
-
-from agent.nodes import draft, guard, self_check, triage
 
 
 def retrieve(state: AgentState) -> dict:
@@ -23,7 +24,10 @@ def decide(state: AgentState) -> dict:
 
 
 def log(state: AgentState) -> dict:
-    print(state)
+    rec = audit.record(state)
+    audit.write(rec)
+    print(json.dumps({k: rec[k] for k in ("complaint_id", "issue", "decision", "reason",
+                                          "tokens", "latency_s")}, indent=2))
     return {}
 
 
