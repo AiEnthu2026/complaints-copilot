@@ -9,7 +9,7 @@ from agent import config
 def chat() -> AzureChatOpenAI:
     return AzureChatOpenAI(azure_endpoint=config.AOAI_ENDPOINT, api_key=config.AOAI_KEY,
                            api_version=config.AOAI_VERSION, azure_deployment=config.CHAT_DEPLOYMENT,
-                           temperature=0, max_retries=3)
+                           temperature=0, max_tokens=800, max_retries=3)
 
 
 def structured(schema, messages):

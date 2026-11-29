@@ -4,7 +4,7 @@ from agent import rules
 from agent.state import AgentState
 from agent.tools import sql, vector
 
-from agent.nodes import guard, triage
+from agent.nodes import draft, guard, triage
 
 MAX_FAILURES = 2
 
@@ -22,10 +22,6 @@ def stats(state: AgentState) -> dict:
 
 def decide(state: AgentState) -> dict:
     return rules.decide(state)
-
-
-def draft(state: AgentState) -> dict:
-    return {"draft": "stub draft"}
 
 
 def out_of_attempts(failures: int) -> bool:

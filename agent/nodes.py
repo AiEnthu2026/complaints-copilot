@@ -60,3 +60,39 @@ def triage(state: AgentState) -> dict:
     return {"product": "Credit card", "issue": result.issue,
             "fraud_suspected": result.fraud_suspected,
             "tokens": state.get("tokens", 0) + tokens}
+
+
+DRAFT_PROMPT = (
+    "You draft responses for a bank's complaints team. A human reviews every draft. "
+    "Write two things: (1) customer_reply: empathetic, plain English, acknowledges the issue, "
+    "explains the next steps the bank will take; never promise a refund, credit or outcome, "
+    "and never mention other customers or internal case IDs. (2) reviewer_note: for the "
+    "internal reviewer, explain how similar past cases were handled, citing their IDs in "
+    "[brackets], and use the statistics provided. Put every ID you cite in cited_ids. "
+    "Use only the information provided."
+)
+
+
+class Draft(BaseModel):
+    reviewer_note: str
+    cited_ids: list[str]
+    customer_reply: str
+
+
+def _context(state: AgentState) -> str:
+    cases = "\n".join(f"[{c['complaint_id']}] ({c['issue']}, {c['company']}): {c['snippet']}"
+                      for c in state.get("similar_cases", []))
+    s = state.get("stats", {})
+    stats = (f"{int(s.get('similar_6m', 0))} similar complaints about this company in 6 months; "
+             f"{s.get('monetary_relief_pct', 0):.0%} closed with monetary relief.")
+    return f"Similar past cases:\n{cases}\n\nStatistics: {stats}"
+
+
+def draft(state: AgentState) -> dict:
+    user = (f"<complaint company=\"{state['company']}\" issue=\"{state['issue']}\">"
+            f"{state['narrative']}</complaint>\n\n{_context(state)}")
+    if state.get("failures"):
+        user += f"\n\nYour previous draft failed review: {state.get('check_notes')}. Fix this."
+    result, tokens = llm.structured(Draft, [("system", DRAFT_PROMPT), ("user", user)])
+    return {"draft": result.customer_reply, "reviewer_note": result.reviewer_note,
+            "cited_ids": result.cited_ids, "tokens": state.get("tokens", 0) + tokens}

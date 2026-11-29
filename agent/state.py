@@ -28,6 +28,8 @@ class AgentState(TypedDict, total=False):
     decision: Literal["draft", "escalate", "refuse"]
     reason: str
     draft: str
+    reviewer_note: str
+    cited_ids: list[str]
     check_passed: bool
     check_notes: str
     failures: int
