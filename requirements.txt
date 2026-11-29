@@ -1,3 +1,5 @@
 langgraph
 pytest
 openai
+databricks-sql-connector[pyarrow]
+python-dotenv
