@@ -1,0 +1,532 @@
+{
+  "summary": {
+    "cases": 50,
+    "triage_accuracy": 0.36,
+    "majority_baseline": 0.305,
+    "decisions": {
+      "escalate": 45,
+      "draft": 5
+    },
+    "avg_tokens": 1479,
+    "avg_latency_s": 4.72,
+    "per_issue": {
+      "Advertising and marketing, including promotional offers": "0/3",
+      "Closing your account": "1/3",
+      "Credit monitoring or identity theft protection services": "0/3",
+      "Fees or interest": "2/3",
+      "Getting a credit card": "2/3",
+      "Improper use of your report": "0/3",
+      "Incorrect information on your report": "3/3",
+      "Other features, terms, or problems": "1/3",
+      "Problem when making payments": "1/3",
+      "Problem with a company's investigation into an existing problem": "0/3",
+      "Problem with a purchase shown on your statement": "6/8",
+      "Problem with fraud alerts or security freezes": "0/3",
+      "Struggling to pay your bill": "1/3",
+      "Trouble using your card": "1/3",
+      "Unable to get your credit report or credit score": "0/3"
+    }
+  },
+  "results": [
+    {
+      "complaint_id": "21898245",
+      "true_issue": "Advertising and marketing, including promotional offers",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1207,
+      "latency_s": 11.72
+    },
+    {
+      "complaint_id": "23657461",
+      "true_issue": "Advertising and marketing, including promotional offers",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1834,
+      "latency_s": 4.14
+    },
+    {
+      "complaint_id": "22396742",
+      "true_issue": "Advertising and marketing, including promotional offers",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use",
+      "check_passed": null,
+      "tokens": 836,
+      "latency_s": 4.46
+    },
+    {
+      "complaint_id": "15016725",
+      "true_issue": "Closing your account",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "low confidence 0.573; vulnerable customer: Older American, Servicemember",
+      "check_passed": null,
+      "tokens": 2927,
+      "latency_s": 4.0
+    },
+    {
+      "complaint_id": "18011557",
+      "true_issue": "Closing your account",
+      "pred_issue": "Problem with a company's investigation into an existing problem",
+      "decision": "escalate",
+      "reason": "low confidence 0.313; vulnerable customer: Older American, Servicemember",
+      "check_passed": null,
+      "tokens": 814,
+      "latency_s": 4.8
+    },
+    {
+      "complaint_id": "15475189",
+      "true_issue": "Closing your account",
+      "pred_issue": "Closing your account",
+      "decision": "escalate",
+      "reason": "low confidence 0.357; vulnerable customer: Older American; suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1338,
+      "latency_s": 4.95
+    },
+    {
+      "complaint_id": "19008505",
+      "true_issue": "Credit monitoring or identity theft protection services",
+      "pred_issue": "Getting a credit card",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 946,
+      "latency_s": 4.3
+    },
+    {
+      "complaint_id": "21012564",
+      "true_issue": "Credit monitoring or identity theft protection services",
+      "pred_issue": "Getting a credit card",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 851,
+      "latency_s": 3.8
+    },
+    {
+      "complaint_id": "18434529",
+      "true_issue": "Credit monitoring or identity theft protection services",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1262,
+      "latency_s": 5.23
+    },
+    {
+      "complaint_id": "19228706",
+      "true_issue": "Fees or interest",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "low confidence 0.521",
+      "check_passed": null,
+      "tokens": 958,
+      "latency_s": 5.2
+    },
+    {
+      "complaint_id": "17257086",
+      "true_issue": "Fees or interest",
+      "pred_issue": "Other features, terms, or problems",
+      "decision": "escalate",
+      "reason": "low confidence 0.402",
+      "check_passed": null,
+      "tokens": 1084,
+      "latency_s": 4.54
+    },
+    {
+      "complaint_id": "19364083",
+      "true_issue": "Fees or interest",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "vulnerable customer: Older American",
+      "check_passed": null,
+      "tokens": 1084,
+      "latency_s": 4.4
+    },
+    {
+      "complaint_id": "15346817",
+      "true_issue": "Getting a credit card",
+      "pred_issue": "Problem when making payments",
+      "decision": "escalate",
+      "reason": "low confidence 0.333; vulnerable customer: Older American, Servicemember",
+      "check_passed": null,
+      "tokens": 1210,
+      "latency_s": 4.25
+    },
+    {
+      "complaint_id": "15211377",
+      "true_issue": "Getting a credit card",
+      "pred_issue": "Getting a credit card",
+      "decision": "draft",
+      "reason": "confidence 0.65, no escalation trigger",
+      "check_passed": true,
+      "tokens": 3743,
+      "latency_s": 7.95
+    },
+    {
+      "complaint_id": "14152825",
+      "true_issue": "Getting a credit card",
+      "pred_issue": "Getting a credit card",
+      "decision": "escalate",
+      "reason": "vulnerable customer: Older American; suspected fraud or unauthorised use",
+      "check_passed": null,
+      "tokens": 1076,
+      "latency_s": 3.72
+    },
+    {
+      "complaint_id": "18373475",
+      "true_issue": "Improper use of your report",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "low confidence 0.4; suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 944,
+      "latency_s": 4.24
+    },
+    {
+      "complaint_id": "24251267",
+      "true_issue": "Improper use of your report",
+      "pred_issue": "Problem with a company's investigation into an existing problem",
+      "decision": "escalate",
+      "reason": "low confidence 0.485; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1000,
+      "latency_s": 5.19
+    },
+    {
+      "complaint_id": "18226551",
+      "true_issue": "Improper use of your report",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1363,
+      "latency_s": 4.38
+    },
+    {
+      "complaint_id": "17223626",
+      "true_issue": "Incorrect information on your report",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 823,
+      "latency_s": 4.27
+    },
+    {
+      "complaint_id": "16838880",
+      "true_issue": "Incorrect information on your report",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 899,
+      "latency_s": 3.55
+    },
+    {
+      "complaint_id": "19360486",
+      "true_issue": "Incorrect information on your report",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1156,
+      "latency_s": 3.98
+    },
+    {
+      "complaint_id": "18830700",
+      "true_issue": "Other features, terms, or problems",
+      "pred_issue": "Other features, terms, or problems",
+      "decision": "escalate",
+      "reason": "low confidence 0.475; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 991,
+      "latency_s": 3.71
+    },
+    {
+      "complaint_id": "17825172",
+      "true_issue": "Other features, terms, or problems",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "draft",
+      "reason": "confidence 0.817, no escalation trigger",
+      "check_passed": true,
+      "tokens": 3828,
+      "latency_s": 8.6
+    },
+    {
+      "complaint_id": "14466040",
+      "true_issue": "Other features, terms, or problems",
+      "pred_issue": "Problem when making payments",
+      "decision": "escalate",
+      "reason": "low confidence 0.414",
+      "check_passed": null,
+      "tokens": 1386,
+      "latency_s": 4.14
+    },
+    {
+      "complaint_id": "19264357",
+      "true_issue": "Problem when making payments",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "low confidence 0.57; suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1391,
+      "latency_s": 4.48
+    },
+    {
+      "complaint_id": "14567859",
+      "true_issue": "Problem when making payments",
+      "pred_issue": "Other features, terms, or problems",
+      "decision": "escalate",
+      "reason": "low confidence 0.255",
+      "check_passed": null,
+      "tokens": 753,
+      "latency_s": 3.72
+    },
+    {
+      "complaint_id": "19278281",
+      "true_issue": "Problem when making payments",
+      "pred_issue": "Problem when making payments",
+      "decision": "draft",
+      "reason": "confidence 0.738, no escalation trigger",
+      "check_passed": true,
+      "tokens": 4145,
+      "latency_s": 7.89
+    },
+    {
+      "complaint_id": "21562606",
+      "true_issue": "Problem with a company's investigation into an existing problem",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "low confidence 0.475; vulnerable customer: Servicemember; suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1853,
+      "latency_s": 4.62
+    },
+    {
+      "complaint_id": "13624748",
+      "true_issue": "Problem with a company's investigation into an existing problem",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "low confidence 0.479; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1750,
+      "latency_s": 4.2
+    },
+    {
+      "complaint_id": "15922663",
+      "true_issue": "Problem with a company's investigation into an existing problem",
+      "pred_issue": "Incorrect information on your report",
+      "decision": "escalate",
+      "reason": "low confidence 0.4",
+      "check_passed": null,
+      "tokens": 824,
+      "latency_s": 3.1
+    },
+    {
+      "complaint_id": "14329252",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "draft",
+      "reason": "confidence 0.721, no escalation trigger",
+      "check_passed": true,
+      "tokens": 3521,
+      "latency_s": 7.11
+    },
+    {
+      "complaint_id": "15383980",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use",
+      "check_passed": null,
+      "tokens": 806,
+      "latency_s": 3.18
+    },
+    {
+      "complaint_id": "18215289",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "systemic spike: 107 vs 66 complaints",
+      "check_passed": null,
+      "tokens": 1276,
+      "latency_s": 4.03
+    },
+    {
+      "complaint_id": "23066273",
+      "true_issue": "Problem with fraud alerts or security freezes",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1118,
+      "latency_s": 4.32
+    },
+    {
+      "complaint_id": "21554639",
+      "true_issue": "Problem with fraud alerts or security freezes",
+      "pred_issue": "Getting a credit card",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1018,
+      "latency_s": 3.29
+    },
+    {
+      "complaint_id": "15166081",
+      "true_issue": "Problem with fraud alerts or security freezes",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1424,
+      "latency_s": 4.13
+    },
+    {
+      "complaint_id": "13695949",
+      "true_issue": "Struggling to pay your bill",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "vulnerable customer: Servicemember; suspected fraud or unauthorised use",
+      "check_passed": null,
+      "tokens": 1861,
+      "latency_s": 4.3
+    },
+    {
+      "complaint_id": "22439157",
+      "true_issue": "Struggling to pay your bill",
+      "pred_issue": "Struggling to pay your bill",
+      "decision": "escalate",
+      "reason": "vulnerable customer: Servicemember; high-risk issue: Struggling to pay your bill",
+      "check_passed": null,
+      "tokens": 1041,
+      "latency_s": 4.59
+    },
+    {
+      "complaint_id": "15584864",
+      "true_issue": "Struggling to pay your bill",
+      "pred_issue": "Closing your account",
+      "decision": "escalate",
+      "reason": "low confidence 0.422; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 989,
+      "latency_s": 3.48
+    },
+    {
+      "complaint_id": "22534340",
+      "true_issue": "Trouble using your card",
+      "pred_issue": "Trouble using your card",
+      "decision": "escalate",
+      "reason": "low confidence 0.461; vulnerable customer: Servicemember",
+      "check_passed": null,
+      "tokens": 1344,
+      "latency_s": 3.96
+    },
+    {
+      "complaint_id": "14952142",
+      "true_issue": "Trouble using your card",
+      "pred_issue": "Other features, terms, or problems",
+      "decision": "escalate",
+      "reason": "low confidence 0.447; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1503,
+      "latency_s": 4.14
+    },
+    {
+      "complaint_id": "24668885",
+      "true_issue": "Trouble using your card",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "draft",
+      "reason": "confidence 0.735, no escalation trigger",
+      "check_passed": true,
+      "tokens": 3841,
+      "latency_s": 8.49
+    },
+    {
+      "complaint_id": "24182654",
+      "true_issue": "Unable to get your credit report or credit score",
+      "pred_issue": "Other features, terms, or problems",
+      "decision": "escalate",
+      "reason": "low confidence 0.324; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1886,
+      "latency_s": 4.21
+    },
+    {
+      "complaint_id": "19752149",
+      "true_issue": "Unable to get your credit report or credit score",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "low confidence 0.326",
+      "check_passed": null,
+      "tokens": 1054,
+      "latency_s": 4.33
+    },
+    {
+      "complaint_id": "15255582",
+      "true_issue": "Unable to get your credit report or credit score",
+      "pred_issue": "Problem when making payments",
+      "decision": "escalate",
+      "reason": "low confidence 0.294",
+      "check_passed": null,
+      "tokens": 730,
+      "latency_s": 4.27
+    },
+    {
+      "complaint_id": "18869104",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "low confidence 0.351; vulnerable customer: Servicemember; suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1192,
+      "latency_s": 4.33
+    },
+    {
+      "complaint_id": "15710635",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use; legal or regulatory claim",
+      "check_passed": null,
+      "tokens": 1043,
+      "latency_s": 3.44
+    },
+    {
+      "complaint_id": "16592170",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "low confidence 0.366; vulnerable customer: Older American, Servicemember",
+      "check_passed": null,
+      "tokens": 1409,
+      "latency_s": 4.48
+    },
+    {
+      "complaint_id": "17074224",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Problem with a purchase shown on your statement",
+      "decision": "escalate",
+      "reason": "suspected fraud or unauthorised use",
+      "check_passed": null,
+      "tokens": 1096,
+      "latency_s": 4.39
+    },
+    {
+      "complaint_id": "15350897",
+      "true_issue": "Problem with a purchase shown on your statement",
+      "pred_issue": "Fees or interest",
+      "decision": "escalate",
+      "reason": "low confidence 0.558; vulnerable customer: Older American",
+      "check_passed": null,
+      "tokens": 1546,
+      "latency_s": 3.86
+    }
+  ]
+}
