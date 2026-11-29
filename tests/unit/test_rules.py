@@ -51,3 +51,8 @@ def test_multiple_reasons_are_all_reported():
 def test_high_risk_issue_escalates():
     out = rules.decide(base(issue="Struggling to pay your bill"))
     assert out["decision"] == "escalate" and "high-risk issue" in out["reason"]
+
+
+def test_suspected_fraud_escalates():
+    out = rules.decide(base(fraud_suspected=True))
+    assert out["decision"] == "escalate" and "fraud" in out["reason"]

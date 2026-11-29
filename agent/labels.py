@@ -1,0 +1,17 @@
+ISSUES = (
+    "Problem with a purchase shown on your statement",
+    "Other features, terms, or problems",
+    "Fees or interest",
+    "Getting a credit card",
+    "Closing your account",
+    "Incorrect information on your report",
+    "Problem when making payments",
+    "Advertising and marketing, including promotional offers",
+    "Trouble using your card",
+    "Problem with a company's investigation into an existing problem",
+    "Struggling to pay your bill",
+    "Improper use of your report",
+    "Credit monitoring or identity theft protection services",
+    "Problem with fraud alerts or security freezes",
+    "Unable to get your credit report or credit score",
+)

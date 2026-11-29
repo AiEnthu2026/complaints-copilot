@@ -29,6 +29,8 @@ def escalation_reasons(state: dict) -> list[str]:
         reasons.append("vulnerable customer: " + ", ".join(hits))
     if state.get("issue") in HIGH_RISK_ISSUES:
         reasons.append(f"high-risk issue: {state['issue']}")
+    if state.get("fraud_suspected"):
+        reasons.append("suspected fraud or unauthorised use")
     stats = state.get("stats") or {}
     recent, prior = stats.get("recent_3m", 0), stats.get("prior_3m", 0)
     if recent >= SPIKE_MIN_RECENT and recent >= SPIKE_RATIO * max(prior, 1):

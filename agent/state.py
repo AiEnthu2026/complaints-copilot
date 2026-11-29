@@ -19,6 +19,7 @@ class AgentState(TypedDict, total=False):
 
     product: str
     issue: str
+    fraud_suspected: bool
     confidence: float
 
     similar_cases: list[SimilarCase]
