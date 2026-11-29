@@ -36,7 +36,7 @@ def after_decide(state: AgentState) -> str:
 
 
 def after_check(state: AgentState) -> str:
-    if not state["check_passed"] and not out_of_attempts(state["failures"]):
+    if not state["check_passed"] and not rules.out_of_attempts(state["failures"]):
         return "draft"
     return "log"
 

@@ -16,11 +16,32 @@ WHERE g.issue = :issue
 """
 
 
-def get_stats(issue: str, company: str) -> dict[str, float]:
+def _fetchone(statement: str, params: dict):
     with sql.connect(server_hostname=config.DBX_HOST,
                      http_path=config.DBX_HTTP_PATH,
                      access_token=config.DBX_TOKEN) as conn:
         with conn.cursor() as cur:
-            cur.execute(STATS_SQL, {"issue": issue, "company": company})
-            row = cur.fetchone()
+            cur.execute(statement, params)
+            return cur.fetchone()
+
+
+def get_stats(issue: str, company: str) -> dict[str, float]:
+    row = _fetchone(STATS_SQL, {"issue": issue, "company": company})
     return {k: float(v or 0) for k, v in row.asDict().items()}
+
+
+COMPLAINT_SQL = f"""
+SELECT complaint_id, narrative, company, tags, issue
+FROM {config.GOLD_TABLE} WHERE complaint_id = :cid
+"""
+
+
+def get_complaint(complaint_id: int) -> dict | None:
+    row = _fetchone(COMPLAINT_SQL, {"cid": complaint_id})
+    if row is None:
+        return None
+    d = row.asDict()
+    return {"complaint_id": str(d["complaint_id"]), "narrative": d["narrative"],
+            "company": d["company"],
+            "tags": [t.strip() for t in (d["tags"] or "").split(",") if t.strip()],
+            "true_issue": d["issue"]}

@@ -1,17 +1,18 @@
+import sys
 import uuid
 
 from agent.graph import build
+from agent.tools.sql import get_complaint
 
 
 def main():
-    app = build()
-    app.invoke({
-        "complaint_id": "C1",
-        "narrative": "I paid my credit card bill in full before the due date, but the bank still "
-                     "charged me a late fee and interest. They refused to reverse it when I called.",
-        "company": "SYNCHRONY FINANCIAL",
-        "run_id": str(uuid.uuid4()),
-    })
+    cid = int(sys.argv[1])
+    complaint = get_complaint(cid)
+    if complaint is None:
+        raise SystemExit(f"complaint {cid} not found in Gold")
+    true_issue = complaint.pop("true_issue")
+    build().invoke({**complaint, "run_id": str(uuid.uuid4())})
+    print("CFPB label:", true_issue)
 
 
 if __name__ == "__main__":

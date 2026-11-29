@@ -56,3 +56,8 @@ def test_high_risk_issue_escalates():
 def test_suspected_fraud_escalates():
     out = rules.decide(base(fraud_suspected=True))
     assert out["decision"] == "escalate" and "fraud" in out["reason"]
+
+
+def test_legal_claim_escalates():
+    out = rules.decide(base(legal_claim=True))
+    assert out["decision"] == "escalate" and "legal" in out["reason"]
