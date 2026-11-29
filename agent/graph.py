@@ -4,11 +4,9 @@ from agent import rules
 from agent.state import AgentState
 from agent.tools import sql, vector
 
+from agent.nodes import guard
+
 MAX_FAILURES = 2
-
-
-def guard(state: AgentState) -> dict:
-    return {}
 
 
 def triage(state: AgentState) -> dict:

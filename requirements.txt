@@ -4,3 +4,5 @@ openai
 databricks-sql-connector[pyarrow]
 python-dotenv
 databricks-ai-search
+langchain-openai
+pydantic
