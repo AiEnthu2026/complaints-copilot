@@ -1,6 +1,9 @@
 # Databricks notebook source
 # MAGIC %pip install openai --quiet
-# MAGIC dbutils.library.restartPython()
+
+# COMMAND ----------
+
+dbutils.library.restartPython()
 
 # COMMAND ----------
 
@@ -46,6 +49,8 @@ CREATE TABLE IF NOT EXISTS {EMB} (
 
 # COMMAND ----------
 
+spark.sql(f"DELETE FROM {EMB} WHERE complaint_id NOT IN (SELECT complaint_id FROM {GOLD})")
+
 todo = (spark.table(GOLD)
         .join(spark.table(EMB).select("complaint_id"), "complaint_id", "left_anti")
         .select("complaint_id", "date_received", "issue", "company", "narrative")
@@ -79,6 +84,9 @@ for i in range(0, len(todo), BATCH):
 # MAGIC gate
 
 # COMMAND ----------
+
+models = [row.model for row in spark.sql(f"SELECT DISTINCT model FROM {EMB}").collect()]
+assert models == [DEPLOYMENT], f"Embeddings table mixes models: {models}"
 
 r = spark.sql(f"""
     SELECT count(*) AS n, count(DISTINCT complaint_id) AS ids,
