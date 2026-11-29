@@ -6,11 +6,14 @@ class SimilarCase(TypedDict):
     product: str
     issue: str
     score: float
+    company: str
+    snippet: str
 
 
 class AgentState(TypedDict, total=False):
     complaint_id: Required[str]
     narrative: Required[str]
+    company: Required[str]
     run_id: str
     tags: list[str]
 

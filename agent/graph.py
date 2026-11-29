@@ -2,6 +2,7 @@ from langgraph.graph import END, START, StateGraph
 
 from agent import rules
 from agent.state import AgentState
+from agent.tools import sql, vector
 
 MAX_FAILURES = 2
 
@@ -15,13 +16,14 @@ def triage(state: AgentState) -> dict:
 
 
 def retrieve(state: AgentState) -> dict:
-    case = {"complaint_id": "C88", "product": "Credit card", "issue": "Fees or interest", "score": 0.86}
-    cases = [case]
+    cid = state["complaint_id"]
+    exclude = int(cid) if cid.isdigit() else None
+    cases = vector.search(state["narrative"], k=5, exclude_id=exclude)
     return {"similar_cases": cases, "confidence": rules.confidence(cases, state["issue"])}
 
 
 def stats(state: AgentState) -> dict:
-    return {"stats": {"similar_last_6m": 212.0}}
+    return {"stats": sql.get_stats(state["issue"], state["company"])}
 
 
 def decide(state: AgentState) -> dict:

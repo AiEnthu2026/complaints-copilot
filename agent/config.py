@@ -15,3 +15,6 @@ DBX_HTTP_PATH = os.environ.get("DATABRICKS_HTTP_PATH")
 DBX_TOKEN = os.environ.get("DATABRICKS_TOKEN")
 
 GOLD_TABLE = "dev.complaints.gold_cc_complaints"
+
+VS_ENDPOINT = "vs-complaints"
+VS_INDEX = "dev.complaints.cc_embeddings_index"

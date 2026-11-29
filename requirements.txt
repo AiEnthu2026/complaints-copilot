@@ -3,3 +3,4 @@ pytest
 openai
 databricks-sql-connector[pyarrow]
 python-dotenv
+databricks-ai-search
