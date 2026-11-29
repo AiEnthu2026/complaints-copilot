@@ -1,5 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
+from agent import rules
 from agent.state import AgentState
 
 MAX_FAILURES = 2
@@ -15,7 +16,8 @@ def triage(state: AgentState) -> dict:
 
 def retrieve(state: AgentState) -> dict:
     case = {"complaint_id": "C88", "product": "Credit card", "issue": "Fees or interest", "score": 0.86}
-    return {"similar_cases": [case], "confidence": 0.8}
+    cases = [case]
+    return {"similar_cases": cases, "confidence": rules.confidence(cases, state["issue"])}
 
 
 def stats(state: AgentState) -> dict:
@@ -23,7 +25,7 @@ def stats(state: AgentState) -> dict:
 
 
 def decide(state: AgentState) -> dict:
-    return {"decision": "draft", "reason": "stub"}
+    return rules.decide(state)
 
 
 def draft(state: AgentState) -> dict:

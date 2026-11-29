@@ -1,0 +1,53 @@
+import pytest
+
+from agent import rules
+
+
+def case(issue, score):
+    return {"complaint_id": "x", "product": "Credit card", "issue": issue, "score": score}
+
+
+def test_confidence_full_agreement():
+    cases = [case("Fees or interest", 0.9)] * 5
+    assert rules.confidence(cases, "Fees or interest") == 0.95
+
+
+def test_confidence_no_cases():
+    assert rules.confidence([], "Fees or interest") == 0.0
+
+
+def base(**overrides):
+    state = {"confidence": 0.9, "tags": [], "issue": "Fees or interest",
+             "stats": {"recent_3m": 10, "prior_3m": 10}}
+    state.update(overrides)
+    return state
+
+
+def test_clean_case_drafts():
+    assert rules.decide(base())["decision"] == "draft"
+
+
+@pytest.mark.parametrize("overrides, expected", [
+    ({"confidence": 0.4}, "low confidence"),
+    ({"tags": ["Older American"]}, "vulnerable customer"),
+    ({"stats": {"recent_3m": 60, "prior_3m": 20}}, "systemic spike"),
+])
+def test_escalation_triggers(overrides, expected):
+    out = rules.decide(base(**overrides))
+    assert out["decision"] == "escalate"
+    assert expected in out["reason"]
+
+
+def test_small_counts_are_not_a_spike():
+    out = rules.decide(base(stats={"recent_3m": 6, "prior_3m": 1}))
+    assert out["decision"] == "draft"
+
+
+def test_multiple_reasons_are_all_reported():
+    out = rules.decide(base(confidence=0.3, tags=["Servicemember"]))
+    assert "low confidence" in out["reason"] and "vulnerable customer" in out["reason"]
+
+
+def test_high_risk_issue_escalates():
+    out = rules.decide(base(issue="Struggling to pay your bill"))
+    assert out["decision"] == "escalate" and "high-risk issue" in out["reason"]
