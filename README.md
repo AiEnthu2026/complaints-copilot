@@ -34,3 +34,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m agent.run
 ```
+
+## Data Notes
+
+- Adding an older export (file 11) loaded only that file; Gold unchanged.
