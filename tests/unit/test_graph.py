@@ -1,4 +1,5 @@
 from agent import graph
+from agent.graph import build
 
 
 def test_guard_refusal_skips_to_log():
@@ -16,3 +17,9 @@ def test_escalate_skips_draft():
 def test_failed_check_redrafts_once():
     assert graph.after_check({"check_passed": False, "failures": 1}) == "draft"
     assert graph.after_check({"check_passed": False, "failures": 2}) == "log"
+
+
+def test_retrieve_and_stats_fan_out():
+    edges = {(e.source, e.target) for e in build().get_graph().edges}
+    assert {("triage", "retrieve"), ("triage", "stats")} <= edges
+    assert ("retrieve", "stats") not in edges
