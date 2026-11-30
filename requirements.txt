@@ -1,5 +1,6 @@
 databricks-ai-search
 databricks-sql-connector[pyarrow]
+langgraph-checkpoint-sqlite
 langchain-openai
 langgraph
 mlflow

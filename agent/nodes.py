@@ -1,5 +1,6 @@
 from typing import Literal
 
+from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from agent import llm, rules
@@ -147,3 +148,16 @@ def self_check(state: AgentState) -> dict:
     if not passed and rules.out_of_attempts(failures):
         update |= {"decision": "escalate", "reason": "self-check failed after retry: " + "; ".join(issues)}
     return update
+
+
+def human_review(state: AgentState) -> dict:
+    decision = interrupt({"complaint_id": state["complaint_id"], "issue": state["issue"],
+                          "draft": state["draft"], "reviewer_note": state["reviewer_note"]})
+    action = decision["action"]
+    comment = decision.get("comment", "")
+    if action == "approve":
+        return {"review": "approved", "review_comment": comment}
+    if action == "edit":
+        return {"review": "edited", "draft": decision["draft"], "review_comment": comment}
+    return {"review": "rejected", "review_comment": comment,
+            "decision": "escalate", "reason": f"reviewer rejected draft: {comment}"}

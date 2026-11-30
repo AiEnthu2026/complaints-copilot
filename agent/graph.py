@@ -3,7 +3,7 @@ import json
 from langgraph.graph import END, START, StateGraph
 
 from agent import audit, rules
-from agent.nodes import draft, guard, self_check, triage
+from agent.nodes import draft, guard, human_review, self_check, triage
 from agent.state import AgentState
 from agent.tools import sql, vector
 
@@ -40,18 +40,22 @@ def after_decide(state: AgentState) -> str:
 
 
 def after_check(state: AgentState) -> str:
-    if not state["check_passed"] and not rules.out_of_attempts(state["failures"]):
-        return "draft"
-    return "log"
+    if state["check_passed"]:
+        return "review"
+    return "log" if rules.out_of_attempts(state["failures"]) else "draft"
 
 
-def build():
+def build(checkpointer=None, human_review_enabled=False):
     g = StateGraph(AgentState)
     for name, fn in [("guard", guard), ("triage", triage), ("retrieve", retrieve),
                      ("stats", stats), ("decide", decide), ("draft", draft),
                      ("self_check", self_check), ("log", log)]:
-        g.add_node(name, fn)
-
+        g.add_node(name, fn)   
+    
+    if human_review_enabled:
+        g.add_node("human_review", human_review)
+        g.add_edge("human_review", "log")
+    
     g.add_edge(START, "guard")
     g.add_conditional_edges("guard", after_guard, ["triage", "log"])
     g.add_edge("triage", "retrieve")
@@ -59,6 +63,8 @@ def build():
     g.add_edge(["retrieve", "stats"], "decide")
     g.add_conditional_edges("decide", after_decide, ["draft", "log"])
     g.add_edge("draft", "self_check")
-    g.add_conditional_edges("self_check", after_check, ["draft", "log"])
+    g.add_conditional_edges("self_check", after_check,
+                            {"draft": "draft", "log": "log",
+                             "review": "human_review" if human_review_enabled else "log"})
     g.add_edge("log", END)
-    return g.compile()
+    return g.compile(checkpointer=checkpointer)

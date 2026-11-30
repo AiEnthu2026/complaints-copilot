@@ -17,6 +17,7 @@ def test_escalate_skips_draft():
 def test_failed_check_redrafts_once():
     assert graph.after_check({"check_passed": False, "failures": 1}) == "draft"
     assert graph.after_check({"check_passed": False, "failures": 2}) == "log"
+    assert graph.after_check({"check_passed": True}) == "review"
 
 
 def test_retrieve_and_stats_fan_out():

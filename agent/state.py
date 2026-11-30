@@ -37,3 +37,6 @@ class AgentState(TypedDict, total=False):
     failures: int
 
     tokens: int
+    
+    review: Literal["approved", "edited", "rejected"]
+    review_comment: str
