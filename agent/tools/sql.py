@@ -1,5 +1,4 @@
 import mlflow
-
 from databricks import sql
 
 from agent import config
@@ -21,10 +20,9 @@ WHERE g.issue = :issue
 def _fetchone(statement: str, params: dict):
     with sql.connect(server_hostname=config.DBX_HOST,
                      http_path=config.DBX_HTTP_PATH,
-                     access_token=config.DBX_TOKEN) as conn:
-        with conn.cursor() as cur:
-            cur.execute(statement, params)
-            return cur.fetchone()
+                     access_token=config.DBX_TOKEN) as conn, conn.cursor() as cur:
+        cur.execute(statement, params)
+        return cur.fetchone()
 
 
 @mlflow.trace(span_type="TOOL")

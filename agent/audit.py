@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from agent import config
@@ -18,7 +18,7 @@ def record(state: dict) -> dict:
     rec["embed_model"] = config.EMBED_DEPLOYMENT
     started = state.get("started_at")
     rec["latency_s"] = round(time.time() - started, 2) if started else None
-    rec["logged_at"] = datetime.now(timezone.utc).isoformat()
+    rec["logged_at"] = datetime.now(UTC).isoformat()
     return rec
 
 

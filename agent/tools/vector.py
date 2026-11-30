@@ -1,7 +1,6 @@
-import mlflow
-
 from functools import lru_cache
 
+import mlflow
 from databricks.ai_search.client import AISearchClient
 from openai import AzureOpenAI
 

@@ -3,9 +3,8 @@ from typing import Literal
 from pydantic import BaseModel
 
 from agent import llm, rules
-from agent.state import AgentState
 from agent.labels import DEFINITIONS, ISSUES
-
+from agent.state import AgentState
 
 GUARD_PROMPT = (
     "You screen input for a bank's internal complaints copilot. The text between the "
@@ -114,7 +113,10 @@ CHECK_PROMPT = (
     "other customers or case IDs; if the reviewer_note attributes a cited case to a different "
     "company than the case data shows, or describes other companies' cases as this company's "
     "pattern; if the reviewer_note states anything else that contradicts the case data; or if "
-    "the reply does not address the complaint. List each problem in issues."
+    "the reply does not address the complaint. List each problem in issues. Commitments to "
+    "process steps, such as investigating, keeping the customer informed or responding within "
+    "a timeframe, are allowed; only promises of an outcome (refund, credit, fee reversal, "
+    "account decision) fail. "
 )
 
 
