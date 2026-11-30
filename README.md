@@ -15,7 +15,9 @@ Agentic assistant for a bank complaints team, built with LangGraph on Azure AI F
 
 ```mermaid
 flowchart LR
-    G[guard] -->|allowed| T[triage] --> R[retrieve] --> S[stats] --> D[decide]
+    G[guard] -->|allowed| T[triage]
+    T --> R[retrieve] --> D[decide]
+    T --> S[stats] --> D
     G -->|refused| L[log]
     D -->|escalate| L
     D -->|draft| W[draft] --> C[self_check]
@@ -35,6 +37,11 @@ flowchart LR
 | log | JSONL audit record with IDs, decision and timings only, no complaint text |
 
 Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts require at least 0.6.
+
+**Parallel retrieval:** `retrieve` and `stats` run in parallel after triage (LangGraph fan-out with an explicit join).
+Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.48 s to ~1.05 s.
+
+![Fan-out trace](docs/images/mlflow/trace-fanout.png)
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
