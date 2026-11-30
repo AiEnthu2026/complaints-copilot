@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from datetime import UTC, datetime
@@ -8,7 +9,7 @@ from agent import config
 LOG_PATH = Path("logs/runs.jsonl")
 FIELDS = ("run_id", "complaint_id", "company", "issue", "fraud_suspected", "legal_claim",
           "confidence", "decision", "reason", "cited_ids", "check_passed", "check_notes",
-          "failures", "tokens", "draft", "reviewer_note", "review")
+          "failures", "tokens", "review")
 
 
 def record(state: dict) -> dict:
@@ -16,8 +17,12 @@ def record(state: dict) -> dict:
     rec["similar_ids"] = [c["complaint_id"] for c in state.get("similar_cases", [])]
     rec["model"] = config.CHAT_DEPLOYMENT
     rec["embed_model"] = config.EMBED_DEPLOYMENT
-    started = state.get("started_at")
-    rec["latency_s"] = round(time.time() - started, 2) if started else None
+    draft = state.get("draft")
+    rec["draft_sha256"] = hashlib.sha256(draft.encode()).hexdigest() if draft else None
+    now = time.time()
+    started, checked = state.get("started_at"), state.get("checked_at")
+    rec["latency_s"] = round((checked or now) - started, 2) if started else None
+    rec["review_wait_s"] = round(now - checked, 2) if checked and state.get("review") else None
     rec["logged_at"] = datetime.now(UTC).isoformat()
     return rec
 

@@ -33,6 +33,7 @@ class AgentState(TypedDict, total=False):
     reviewer_note: str
     cited_ids: list[str]
     check_passed: bool
+    checked_at: float
     check_notes: str
     failures: int
 

@@ -1,3 +1,4 @@
+import time
 from typing import Literal
 
 from langgraph.types import interrupt
@@ -143,7 +144,7 @@ def self_check(state: AgentState) -> dict:
         issues += result.issues
     passed = not issues
     failures = state.get("failures", 0) + (0 if passed else 1)
-    update = {"check_passed": passed, "check_notes": "; ".join(issues) or "ok",
+    update = {"check_passed": passed, "checked_at": time.time(), "check_notes": "; ".join(issues) or "ok",
               "failures": failures, "tokens": state.get("tokens", 0) + tokens}
     if not passed and rules.out_of_attempts(failures):
         update |= {"decision": "escalate", "reason": "self-check failed after retry: " + "; ".join(issues)}
@@ -152,6 +153,7 @@ def self_check(state: AgentState) -> dict:
 
 def human_review(state: AgentState) -> dict:
     decision = interrupt({"complaint_id": state["complaint_id"], "issue": state["issue"],
+                          "confidence": state.get("confidence"), "cited_ids": state.get("cited_ids", []),
                           "draft": state["draft"], "reviewer_note": state["reviewer_note"]})
     action = decision["action"]
     comment = decision.get("comment", "")

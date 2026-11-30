@@ -8,3 +8,4 @@ openai
 pydantic
 pytest
 python-dotenv
+streamlit

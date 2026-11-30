@@ -22,7 +22,8 @@ flowchart LR
     D -->|escalate| L
     D -->|draft| W[draft] --> C[self_check]
     C -->|failed, retry| W
-    C -->|passed or out of retries| L
+    C -->|passed| H[human_review] --> L
+    C -->|out of retries| L
 ```
 
 | Node | What it does |
@@ -34,7 +35,8 @@ flowchart LR
 | decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims or a complaint spike |
 | draft | Customer reply plus an internal reviewer note citing similar cases |
 | self_check | Citation checks in code, then an LLM judge; up to 2 attempts before escalation |
-| log | JSONL audit record with IDs, decision and timings only, no complaint text |
+| human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
+| log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
 
 Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts require at least 0.6.
 
@@ -42,6 +44,10 @@ Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts
 Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.48 s to ~1.05 s.
 
 ![Fan-out trace](docs/images/mlflow/trace-fanout.png)
+
+**Human review:** the run pauses after `self_check` and resumes when a reviewer acts, even from another process, because state is checkpointed per run. Agent latency and reviewer wait are logged separately.
+
+![Review UI](docs/images/streamlit/review-ui.png)
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
@@ -88,6 +94,7 @@ infra/          Unity Catalog schema and volume setup
 eval/           set builder, agent eval, retrieval eval, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
+ui/             Streamlit review app
 ```
 
 ## Running
@@ -103,6 +110,8 @@ python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.retrieval_eval dev
 pytest -q
 ruff check eval agent tests
+python -m agent.review_cli <run_id>
+python -m streamlit run ui/review_app.py --server.address localhost
 ```
 
 Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
