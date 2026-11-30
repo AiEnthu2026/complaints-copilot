@@ -2,10 +2,10 @@ import csv
 import sys
 from pathlib import Path
 
-from agent.tools.sql import _fetchone  # noqa: F401  (ensures config loads)
 from databricks import sql
 
 from agent import config
+from agent.tools.sql import _fetchone  # noqa: F401  (ensures config loads)
 
 name = sys.argv[1] if len(sys.argv) > 1 else "test"
 seed_a, seed_b = (int(sys.argv[2]), int(sys.argv[3])) if len(sys.argv) > 3 else (42, 7)
