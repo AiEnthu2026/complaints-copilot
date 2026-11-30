@@ -6,16 +6,22 @@ class SimilarCase(TypedDict):
     product: str
     issue: str
     score: float
+    company: str
+    snippet: str
 
 
 class AgentState(TypedDict, total=False):
     complaint_id: Required[str]
     narrative: Required[str]
+    company: Required[str]
     run_id: str
     tags: list[str]
+    started_at: float
 
     product: str
     issue: str
+    fraud_suspected: bool
+    legal_claim: bool
     confidence: float
 
     similar_cases: list[SimilarCase]
@@ -24,6 +30,8 @@ class AgentState(TypedDict, total=False):
     decision: Literal["draft", "escalate", "refuse"]
     reason: str
     draft: str
+    reviewer_note: str
+    cited_ids: list[str]
     check_passed: bool
     check_notes: str
     failures: int

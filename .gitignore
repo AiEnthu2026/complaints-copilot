@@ -3,3 +3,10 @@ __pycache__/
 .pytest_cache/
 .env
 *.log
+
+
+data/
+logs/
+
+mlruns/
+mlflow.db

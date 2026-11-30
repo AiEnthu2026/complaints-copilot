@@ -1,51 +1,33 @@
+import json
+
 from langgraph.graph import END, START, StateGraph
 
+from agent import audit, rules
+from agent.nodes import draft, guard, self_check, triage
 from agent.state import AgentState
-
-MAX_FAILURES = 2
-
-
-def guard(state: AgentState) -> dict:
-    return {}
-
-
-def triage(state: AgentState) -> dict:
-    return {"product": "Credit card", "issue": "Fees or interest"}
+from agent.tools import sql, vector
 
 
 def retrieve(state: AgentState) -> dict:
-    case = {"complaint_id": "C88", "product": "Credit card", "issue": "Fees or interest", "score": 0.86}
-    return {"similar_cases": [case], "confidence": 0.8}
+    cid = state["complaint_id"]
+    exclude = int(cid) if cid.isdigit() else None
+    cases = vector.search(state["narrative"], k=5, exclude_id=exclude)
+    return {"similar_cases": cases, "confidence": rules.confidence(cases, state["issue"])}
 
 
 def stats(state: AgentState) -> dict:
-    return {"stats": {"similar_last_6m": 212.0}}
+    return {"stats": sql.get_stats(state["issue"], state["company"])}
 
 
 def decide(state: AgentState) -> dict:
-    return {"decision": "draft", "reason": "stub"}
-
-
-def draft(state: AgentState) -> dict:
-    return {"draft": "stub draft"}
-
-
-def out_of_attempts(failures: int) -> bool:
-    return failures >= MAX_FAILURES
-
-
-def self_check(state: AgentState) -> dict:
-    passed = True
-    failures = state.get("failures", 0) + (0 if passed else 1)
-    update = {"check_passed": passed, "check_notes": "stub", "failures": failures}
-    if not passed and out_of_attempts(failures):
-        update["decision"] = "escalate"
-        update["reason"] = "self-check failed after retry"
-    return update
+    return rules.decide(state)
 
 
 def log(state: AgentState) -> dict:
-    print(state)
+    rec = audit.record(state)
+    audit.write(rec)
+    print(json.dumps({k: rec[k] for k in ("complaint_id", "issue", "decision", "reason",
+                                          "tokens", "latency_s")}, indent=2))
     return {}
 
 
@@ -58,7 +40,7 @@ def after_decide(state: AgentState) -> str:
 
 
 def after_check(state: AgentState) -> str:
-    if not state["check_passed"] and not out_of_attempts(state["failures"]):
+    if not state["check_passed"] and not rules.out_of_attempts(state["failures"]):
         return "draft"
     return "log"
 

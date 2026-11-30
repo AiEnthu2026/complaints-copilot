@@ -1,2 +1,9 @@
+databricks-ai-search
+databricks-sql-connector[pyarrow]
+langchain-openai
 langgraph
+mlflow
+openai
+pydantic
 pytest
+python-dotenv
