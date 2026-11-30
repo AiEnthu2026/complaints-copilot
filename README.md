@@ -1,40 +1,116 @@
 # Complaints Copilot
 
-Agentic assistant for a bank complaints team, built with LangGraph. For each complaint it screens the input, triages product and issue, retrieves similar past cases, decides whether to draft a response, escalate or refuse, checks its own draft, and logs the decision with its reason. A human approves every draft.
+Agentic assistant for a bank complaints team, built with LangGraph on Azure AI Foundry and Databricks. For each credit card complaint it screens the input, triages the issue, retrieves similar past cases, decides whether to draft a response, escalate or refuse, checks its own draft, and logs the decision with its reason. A human approves every draft.
 
-Data: CFPB Consumer Complaint Database (public domain).
+## Architecture
 
-## Status
+**Data platform (Databricks, Unity Catalog)**
+- Bronze: Auto Loader from a UC Volume with exactly-once checkpointing; zip integrity check, quarantine and header assertion before ingestion; append-only with a per-file gate. Adding an older export loads only that file and leaves Gold unchanged.
+- Silver: deduplicated across monthly exports (latest export wins).
+- Gold: credit card complaints in a 15-month window chosen by narrative coverage (49,036 rows), parameterised by widgets.
+- Embeddings: `text-embedding-3-small` (1,536 dimensions), incremental with stale-row deletes and a model-consistency gate.
+- Vector Search: Delta Sync index with self-managed embeddings.
 
-Walking skeleton: typed state and graph wiring with stub nodes.
+**Agent (LangGraph)**
 
-## Graph
-
-```
-guard -> triage -> retrieve -> stats -> decide -> draft -> self_check -> log
-  |                                       |                  |
-  +-- refuse --> log                      +-- escalate --> log
-                                                             +-- redraft (bounded)
-```
-
-## Layout
-
-```
-agent/state.py   graph state
-agent/graph.py   nodes, routing, graph build
-agent/run.py     CLI entry point
-tests/unit       unit tests
+```mermaid
+flowchart LR
+    G[guard] -->|allowed| T[triage] --> R[retrieve] --> S[stats] --> D[decide]
+    G -->|refused| L[log]
+    D -->|escalate| L
+    D -->|draft| W[draft] --> C[self_check]
+    C -->|failed, retry| W
+    C -->|passed or out of retries| L
 ```
 
-## Run
+| Node | What it does |
+|---|---|
+| guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused |
+| triage | Structured output: one of 15 CFPB issue categories, plus fraud and legal-claim flags |
+| retrieve | 5 nearest past complaints from Vector Search, excluding the complaint itself |
+| stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
+| decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims or a complaint spike |
+| draft | Customer reply plus an internal reviewer note citing similar cases |
+| self_check | Citation checks in code, then an LLM judge; up to 2 attempts before escalation |
+| log | JSONL audit record with IDs, decision and timings only, no complaint text |
+
+Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts require at least 0.6.
+
+**Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
+
+![LangGraph trace](docs/images/mlflow/trace-langraph.png)
+
+## Evaluation
+
+Stratified 50-case dev and test sets (3 per issue, plus extra cases for the largest class). Prompts were tuned on dev only; the test set was run once per version.
+
+**Held-out test set, before and after prompt fixes**
+
+| Metric | Before | After |
+|---|---|---|
+| Triage accuracy (majority baseline 0.16) | 0.36 | 0.38 |
+| Escalation rate | 90% | 68% |
+| Legal-claim escalations | 24 | 2 |
+| Coverage (cases drafted) | 10% | 32% |
+| Draft accuracy (correct triage on drafted cases) | — | 0.56 |
+
+**Dev set, 3 identical runs**
+
+| Metric | Mean | Range |
+|---|---|---|
+| Triage accuracy | 0.43 | 0.42–0.44 |
+| Macro accuracy | 0.38 | 0.37–0.39 |
+| Coverage | 0.33 | 0.28–0.36 |
+| Draft accuracy | 0.82 | 0.78–0.86 |
+| Flip rate (prediction changed in any run) | 18% over 3 runs | |
+
+**Retrieval label agreement@5:** 0.41 dev, 0.35 test; hit@5: 0.64 dev, 0.62 test.
+
+Notes:
+- CFPB issue labels are chosen by consumers. Near-identical complaints often carry different labels, and retrieval agreement tracks triage accuracy closely, so raw accuracy against these labels has a low ceiling. Draft accuracy and escalation behaviour are the primary metrics.
+- Identical runs at temperature 0 differ by about ±2 cases, so differences under that are treated as noise.
+- The confidence threshold was not tuned on dev: on the test set, some wrong drafts had confidence above 0.7.
+
+## Repository layout
+
+```
+agent/          graph, nodes, rules, state, LLM client, audit log, tracing
+agent/tools/    SQL statistics and vector search
+pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
+infra/          Unity Catalog schema and volume setup
+eval/           set builder, agent eval, retrieval eval, results
+tests/unit/     offline unit tests
+scripts/        CFPB file upload helper
+```
+
+## Running
+
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
 
 ```
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python -m agent.run
+python -m agent.run <complaint_id>
+python -m eval.run_eval dev --runs 3 --tag <name>
+python -m eval.retrieval_eval dev
+pytest -q
+ruff check eval agent tests
 ```
 
-## Data Notes
+Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
 
-- Adding an older export (file 11) loaded only that file; Gold unchanged.
+## CI
+
+GitHub Actions runs ruff and the offline unit tests on every push and pull request, with read-only permissions and no cloud credentials. The live eval runs manually before merges.
+
+## Known limitations
+
+- CFPB labels are noisy ground truth; US data, English narratives.
+- Model outputs vary between runs even at temperature 0; results are reported as ranges.
+- Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
+- Dependencies are not yet pinned with a lock file.
+
+## Data
+
+[CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-research/consumer-complaints/) (public domain). Narratives are published with personal information already removed by the CFPB.
