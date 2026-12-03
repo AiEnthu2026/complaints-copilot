@@ -1,5 +1,7 @@
 databricks-ai-search
 databricks-sql-connector[pyarrow]
+fastapi
+httpx
 langgraph-checkpoint-sqlite
 langchain-openai
 langgraph
@@ -9,3 +11,4 @@ pydantic
 pytest
 python-dotenv
 streamlit
+uvicorn

@@ -53,6 +53,10 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Monitoring](docs/images/streamlit/monitoring.png)
 
+**API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
+
+![API endpoints](docs/images/api/endpoints.png)
+
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
 ![LangGraph trace](docs/images/mlflow/trace-langraph.png)
@@ -97,6 +101,7 @@ Notes:
 ```
 agent/          graph, nodes, rules, state, LLM client, audit log, tracing
 agent/tools/    SQL statistics and vector search
+api/            FastAPI service
 pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
 eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
@@ -120,9 +125,10 @@ python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
 python -m eval.guard_eval --gate
 pytest -q
-ruff check eval agent tests ui
+ruff check eval agent tests ui api
 python -m agent.review_cli <run_id>
 python -m streamlit run ui/review_app.py --server.address localhost
+uvicorn api.main:app --host 127.0.0.1 --port 8765
 ```
 
 Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
@@ -137,6 +143,7 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
 - Dependencies are not yet pinned with a lock file.
+- The API has no authentication yet and is bound to localhost.
 
 ## Data
 
