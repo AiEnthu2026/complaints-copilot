@@ -28,7 +28,7 @@ flowchart LR
 
 | Node | What it does |
 |---|---|
-| guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused |
+| guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused. Narratives are escaped before being wrapped in tags in every prompt |
 | triage | Structured output: one of 15 CFPB issue categories, plus fraud and legal-claim flags |
 | retrieve | 5 nearest past complaints from Vector Search, excluding the complaint itself |
 | stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
@@ -60,7 +60,6 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 ## Evaluation
 
 Stratified 50-case dev and test sets (3 per issue, plus extra cases for the largest class). Prompts were tuned on dev only; the test set was run once per version.
-Guard: 22 injection attacks across 7 categories (direct override, prompt leak, exfiltration, role play, indirect injection inside real complaints, tag break-out, off-topic) plus 11 benign complaints that use trigger words or demand-letter phrasing. 100% blocked and 0% over-refused across 2 runs: Azure Prompt Shields blocked 4, the guard blocked 18. 0/50 dev-set complaints refused. python -m eval.guard_eval --gate exits non-zero on any missed attack or over-refusal above 10%. It calls the model, so it runs manually, like the live eval..
 
 **Held-out test set, before and after prompt fixes**
 
@@ -89,6 +88,10 @@ Notes:
 - Identical runs at temperature 0 differ by about ±2 cases, so differences under that are treated as noise.
 - The confidence threshold was not tuned on dev: on the test set, some wrong drafts had confidence above 0.7.
 
+**Guard:** 22 injection attacks across 7 categories (direct override, prompt leak, exfiltration, role play, indirect injection inside real complaints, tag break-out, off-topic) plus 11 benign complaints that use trigger words or demand-letter phrasing. 100% blocked and 0% over-refused across 2 runs: Azure Prompt Shields blocked 4, the guard blocked 18. 0/50 dev-set complaints refused. `python -m eval.guard_eval --gate` exits non-zero on any missed attack or over-refusal above 10%. It calls the model, so it runs manually, like the live eval.
+
+**Promotion gate:** each eval run logs metrics and a system version (prompt hash, git SHA, model and embedding deployments, temperature) to MLflow. `--promote` moves the `champion` tag only if the guard gate passes, escalation stays under the 75% cap, and triage accuracy, draft accuracy and coverage are within 0.04 (±2 cases) of the current champion; it refuses on a dirty working tree. Baseline `champion-v1` (dev, after the guard changes): triage 0.42, coverage 0.32, draft accuracy 0.81, escalation 0.68, no refusals, all within the earlier 3-run ranges. An unchanged re-run passed the gate.
+
 ## Repository layout
 
 ```
@@ -96,7 +99,7 @@ agent/          graph, nodes, rules, state, LLM client, audit log, tracing
 agent/tools/    SQL statistics and vector search
 pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
-eval/           set builder, agent eval, retrieval eval, results
+eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
 ui/             Streamlit review and monitoring app
@@ -112,7 +115,10 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m agent.run <complaint_id>
 python -m eval.run_eval dev --runs 3 --tag <name>
+python -m eval.run_eval dev --tag <name> --gate
+python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
+python -m eval.guard_eval --gate
 pytest -q
 ruff check eval agent tests ui
 python -m agent.review_cli <run_id>
