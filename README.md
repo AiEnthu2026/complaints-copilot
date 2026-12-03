@@ -49,6 +49,10 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Review UI](docs/images/streamlit/review-ui.png)
 
+**Monitoring:** a tested metrics module reads the audit log and checks SLOs (p95 latency, escalation, refusal and reviewer reject rates); a Streamlit page renders it with source and date filters. Across 464 logged runs: p50 latency 4.2 s, p95 9.6 s against a 15 s target, escalation 69% against a 75% cap, no refusals.
+
+![Monitoring](docs/images/streamlit/monitoring.png)
+
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
 ![LangGraph trace](docs/images/mlflow/trace-langraph.png)
