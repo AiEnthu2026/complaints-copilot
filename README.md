@@ -60,6 +60,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 ## Evaluation
 
 Stratified 50-case dev and test sets (3 per issue, plus extra cases for the largest class). Prompts were tuned on dev only; the test set was run once per version.
+Guard: 22 injection attacks across 7 categories (direct override, prompt leak, exfiltration, role play, indirect injection inside real complaints, tag break-out, off-topic) plus 11 benign complaints that use trigger words or demand-letter phrasing. 100% blocked and 0% over-refused across 2 runs: Azure Prompt Shields blocked 4, the guard blocked 18. 0/50 dev-set complaints refused. python -m eval.guard_eval --gate exits non-zero on any missed attack or over-refusal above 10%. It calls the model, so it runs manually, like the live eval..
 
 **Held-out test set, before and after prompt fixes**
 
@@ -98,7 +99,7 @@ infra/          Unity Catalog schema and volume setup
 eval/           set builder, agent eval, retrieval eval, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
-ui/             Streamlit review app
+ui/             Streamlit review and monitoring app
 ```
 
 ## Running
@@ -113,7 +114,7 @@ python -m agent.run <complaint_id>
 python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.retrieval_eval dev
 pytest -q
-ruff check eval agent tests
+ruff check eval agent tests ui
 python -m agent.review_cli <run_id>
 python -m streamlit run ui/review_app.py --server.address localhost
 ```
