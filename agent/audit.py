@@ -9,7 +9,7 @@ from agent import config
 LOG_PATH = Path("logs/runs.jsonl")
 FIELDS = ("run_id", "complaint_id", "company", "issue", "fraud_suspected", "legal_claim",
           "confidence", "decision", "reason", "cited_ids", "check_passed", "check_notes",
-          "failures", "tokens", "review")
+          "failures", "tokens", "review", "source")
 
 
 def record(state: dict) -> dict:

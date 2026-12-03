@@ -17,6 +17,7 @@ class AgentState(TypedDict, total=False):
     run_id: str
     tags: list[str]
     started_at: float
+    source: str
 
     product: str
     issue: str

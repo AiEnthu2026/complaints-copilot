@@ -18,7 +18,7 @@ def run_once(app, rows):
     for i, row in enumerate(rows, 1):
         c = get_complaint(int(row["complaint_id"]))
         c.pop("true_issue")
-        state = app.invoke({**c, "run_id": str(uuid.uuid4()), "started_at": time.time()})
+        state = app.invoke({**c, "run_id": str(uuid.uuid4()), "started_at": time.time(), "source": "eval"})
         results.append({"complaint_id": row["complaint_id"], "true_issue": row["true_issue"],
                         "pred_issue": state.get("issue"), "decision": state.get("decision"),
                         "reason": state.get("reason"), "check_passed": state.get("check_passed"),
