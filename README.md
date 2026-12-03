@@ -57,6 +57,10 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![API endpoints](docs/images/api/endpoints.png)
 
+**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA) and smoke-tests `/health` without credentials.
+
+![Container healthy](docs/images/docker/container-healthy.png)
+
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
 ![LangGraph trace](docs/images/mlflow/trace-langraph.png)
@@ -129,13 +133,15 @@ ruff check eval agent tests ui api
 python -m agent.review_cli <run_id>
 python -m streamlit run ui/review_app.py --server.address localhost
 uvicorn api.main:app --host 127.0.0.1 --port 8765
+docker build -t complaints-copilot:dev .
+docker run --rm -p 127.0.0.1:8765:8000 --env-file .env complaints-copilot:dev
 ```
 
 Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
 
 ## CI
 
-GitHub Actions runs ruff and the offline unit tests on every push and pull request, with read-only permissions and no cloud credentials. The live eval runs manually before merges.
+GitHub Actions runs ruff and the offline unit tests on every push and pull request, then builds the Docker image and smoke-tests `/health`, with read-only permissions and no cloud credentials. The live eval runs manually before merges.
 
 ## Known limitations
 
