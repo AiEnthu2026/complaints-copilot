@@ -16,6 +16,9 @@ COPY api ./api
 
 RUN mkdir -p checkpoints logs && chown app:app checkpoints logs
 
+ARG GIT_SHA=dev
+ENV APP_VERSION=$GIT_SHA
+
 USER app
 
 EXPOSE 8000

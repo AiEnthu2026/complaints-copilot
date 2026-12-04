@@ -1,3 +1,4 @@
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -76,7 +77,7 @@ def _result(run_id: str, state: dict) -> RunResult:
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "version": os.environ.get("APP_VERSION", "dev")}
 
 
 @app.post("/complaints/{complaint_id}/runs", response_model=RunResult)

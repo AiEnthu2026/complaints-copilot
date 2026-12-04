@@ -32,8 +32,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t complaints-copilot:${{ github.sha }} .
+      - run: docker build --build-arg GIT_SHA=${{ github.sha }} -t complaints-copilot:${{ github.sha }} .
       - run: docker run -d --name api -p 8000:8000 complaints-copilot:${{ github.sha }}
       - run: |
-          for i in $(seq 1 20); do curl -fs http://localhost:8000/health && exit 0; sleep 2; done
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:8000/health | grep -q "${{ github.sha }}"; then exit 0; fi
+            sleep 2
+          done
           docker logs api; exit 1

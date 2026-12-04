@@ -27,7 +27,7 @@ def _client(graph, complaint=None):
 
 
 def test_health():
-    assert TestClient(app).get("/health").json() == {"status": "ok"}
+    assert TestClient(app).get("/health").json() == {"status": "ok", "version": "dev"}
 
 
 def test_unknown_complaint_is_404():

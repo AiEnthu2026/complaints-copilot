@@ -57,9 +57,10 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![API endpoints](docs/images/api/endpoints.png)
 
-**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA) and smoke-tests `/health` without credentials.
+**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it without credentials and checks that `/health` reports that commit.
 
 ![Container healthy](docs/images/docker/container-healthy.png)
+
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
