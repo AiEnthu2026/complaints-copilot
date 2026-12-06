@@ -12,3 +12,10 @@ mlruns/
 mlflow.db
 
 checkpoints/
+
+infra/azure/backend.hcl
+infra/azure/.terraform/
+infra/azure/*.tfstate*
+infra/azure/terraform.tfvars
+
+infra/azure/tfplan
