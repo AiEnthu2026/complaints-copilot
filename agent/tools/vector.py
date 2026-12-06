@@ -5,14 +5,15 @@ from databricks.ai_search.client import AISearchClient
 from openai import AzureOpenAI
 
 from agent import config
+from agent.llm import auth_kwargs
 
 COLUMNS = ["complaint_id", "issue", "company", "narrative"]
 
 
 @lru_cache
 def _openai() -> AzureOpenAI:
-    return AzureOpenAI(azure_endpoint=config.AOAI_ENDPOINT, api_key=config.AOAI_KEY,
-                       api_version=config.AOAI_VERSION, max_retries=3)
+    return AzureOpenAI(azure_endpoint=config.AOAI_ENDPOINT, api_version=config.AOAI_VERSION,
+                       **auth_kwargs(), max_retries=3)
 
 
 @lru_cache
