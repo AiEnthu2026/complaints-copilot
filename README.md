@@ -57,7 +57,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![API endpoints](docs/images/api/endpoints.png)
 
-**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it without credentials and checks that `/health` reports that commit.
+**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it without credentials and checks that `/health` reports that commit. On merge to develop or main, CI signs in to Azure with OIDC (no stored credentials) and pushes the tested image to Azure Container Registry, tagged with the commit SHA.
 
 ![Container healthy](docs/images/docker/container-healthy.png)
 
@@ -109,6 +109,7 @@ agent/tools/    SQL statistics and vector search
 api/            FastAPI service
 pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
+infra/azure/    Terraform for the registry and CI identity; state bootstrap script
 eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
@@ -150,6 +151,7 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
 - The API has no authentication yet and is bound to localhost.
+- ACR Basic SKU; production would use Premium with a private endpoint.
 
 ## Data
 
