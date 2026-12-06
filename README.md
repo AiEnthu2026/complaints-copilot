@@ -61,6 +61,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Container healthy](docs/images/docker/container-healthy.png)
 
+**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints and the audit log are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
@@ -109,7 +110,7 @@ agent/tools/    SQL statistics and vector search
 api/            FastAPI service
 pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
-infra/azure/    Terraform for the registry and CI identity; state bootstrap script
+infra/azure/    Terraform for ACR, Container Apps, Key Vault and identities; state bootstrap script
 eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
@@ -118,7 +119,7 @@ ui/             Streamlit review and monitoring app
 
 ## Running
 
-Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure.
 
 ```
 python -m venv .venv
@@ -137,21 +138,26 @@ python -m streamlit run ui/review_app.py --server.address localhost
 uvicorn api.main:app --host 127.0.0.1 --port 8765
 docker build -t complaints-copilot:dev .
 docker run --rm -p 127.0.0.1:8765:8000 --env-file .env complaints-copilot:dev
+infra\azure\bootstrap.cmd <storage-account-name>
+terraform -chdir=infra/azure init -backend-config=backend.hcl
+terraform -chdir=infra/azure plan -out tfplan
+terraform -chdir=infra/azure apply tfplan
 ```
 
 Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
 
 ## CI
 
-GitHub Actions runs ruff and the offline unit tests on every push and pull request, then builds the Docker image and smoke-tests `/health`, with read-only permissions and no cloud credentials. The live eval runs manually before merges.
+GitHub Actions runs ruff and the offline unit tests on every push and pull request, then builds the Docker image and checks that `/health` reports the commit. On merge to develop or main it signs in to Azure with OIDC and pushes the tested image to ACR. No cloud credentials are stored; pull request runs cannot reach Azure. The live eval runs manually before merges.
 
 ## Known limitations
 
 - CFPB labels are noisy ground truth; US data, English narratives.
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
-- The API has no authentication yet and is bound to localhost.
+- The API has no authentication yet; the deployed app is reachable only from an allowlisted IP.
 - ACR Basic SKU; production would use Premium with a private endpoint.
+- Checkpoints and the audit log are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
 
 ## Data
 
