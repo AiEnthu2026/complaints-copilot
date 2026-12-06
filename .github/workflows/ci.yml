@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -r requirements.txt ruff==0.17.6
+      - run: pip install -r requirements.lock ruff==0.17.6
       - run: ruff check eval agent tests ui api
       - run: pytest -q
   image:

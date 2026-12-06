@@ -122,7 +122,7 @@ Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text
 ```
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 python -m agent.run <complaint_id>
 python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.run_eval dev --tag <name> --gate
@@ -149,7 +149,6 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - CFPB labels are noisy ground truth; US data, English narratives.
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
-- Dependencies are not yet pinned with a lock file.
 - The API has no authentication yet and is bound to localhost.
 
 ## Data

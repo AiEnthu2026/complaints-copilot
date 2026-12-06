@@ -8,8 +8,8 @@ WORKDIR /app
 
 RUN groupadd --system app && useradd --system --gid app --home /app app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.lock .
+RUN pip install -r requirements.lock
 
 COPY agent ./agent
 COPY api ./api
