@@ -17,6 +17,7 @@ class AgentState(TypedDict, total=False):
     run_id: str
     tags: list[str]
     started_at: float
+    source: str
 
     product: str
     issue: str
@@ -33,7 +34,11 @@ class AgentState(TypedDict, total=False):
     reviewer_note: str
     cited_ids: list[str]
     check_passed: bool
+    checked_at: float
     check_notes: str
     failures: int
 
     tokens: int
+    
+    review: Literal["approved", "edited", "rejected"]
+    review_comment: str

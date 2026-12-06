@@ -23,6 +23,35 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -r requirements.txt ruff==0.17.6
-      - run: ruff check eval agent tests
+      - run: pip install -r requirements.lock ruff==0.17.6
+      - run: ruff check eval agent tests ui api
       - run: pytest -q
+  image:
+    runs-on: ubuntu-latest
+    needs: lint-test
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg GIT_SHA=${{ github.sha }} -t complaints-copilot:${{ github.sha }} .
+      - run: docker run -d --name api -p 8000:8000 complaints-copilot:${{ github.sha }}
+      - run: |
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:8000/health | grep -q "${{ github.sha }}"; then exit 0; fi
+            sleep 2
+          done
+          docker logs api; exit 1
+      - if: github.event_name == 'push'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - if: github.event_name == 'push'
+        run: |
+          IMAGE=${{ secrets.ACR_NAME }}.azurecr.io/complaints-copilot:${{ github.sha }}
+          az acr login --name ${{ secrets.ACR_NAME }}
+          docker tag complaints-copilot:${{ github.sha }} $IMAGE
+          docker push $IMAGE

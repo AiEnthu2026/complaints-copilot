@@ -15,26 +15,53 @@ Agentic assistant for a bank complaints team, built with LangGraph on Azure AI F
 
 ```mermaid
 flowchart LR
-    G[guard] -->|allowed| T[triage] --> R[retrieve] --> S[stats] --> D[decide]
+    G[guard] -->|allowed| T[triage]
+    T --> R[retrieve] --> D[decide]
+    T --> S[stats] --> D
     G -->|refused| L[log]
     D -->|escalate| L
     D -->|draft| W[draft] --> C[self_check]
     C -->|failed, retry| W
-    C -->|passed or out of retries| L
+    C -->|passed| H[human_review] --> L
+    C -->|out of retries| L
 ```
 
 | Node | What it does |
 |---|---|
-| guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused |
+| guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused. Narratives are escaped before being wrapped in tags in every prompt |
 | triage | Structured output: one of 15 CFPB issue categories, plus fraud and legal-claim flags |
 | retrieve | 5 nearest past complaints from Vector Search, excluding the complaint itself |
 | stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
 | decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims or a complaint spike |
 | draft | Customer reply plus an internal reviewer note citing similar cases |
 | self_check | Citation checks in code, then an LLM judge; up to 2 attempts before escalation |
-| log | JSONL audit record with IDs, decision and timings only, no complaint text |
+| human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
+| log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
 
 Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts require at least 0.6.
+
+**Parallel retrieval:** `retrieve` and `stats` run in parallel after triage (LangGraph fan-out with an explicit join).
+Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.48 s to ~1.05 s.
+
+![Fan-out trace](docs/images/mlflow/trace-fanout.png)
+
+**Human review:** the run pauses after `self_check` and resumes when a reviewer acts, even from another process, because state is checkpointed per run. Agent latency and reviewer wait are logged separately.
+
+![Review UI](docs/images/streamlit/review-ui.png)
+
+**Monitoring:** a tested metrics module reads the audit log and checks SLOs (p95 latency, escalation, refusal and reviewer reject rates); a Streamlit page renders it with source and date filters. Across 464 logged runs: p50 latency 4.2 s, p95 9.6 s against a 15 s target, escalation 69% against a 75% cap, no refusals.
+
+![Monitoring](docs/images/streamlit/monitoring.png)
+
+**API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
+
+![API endpoints](docs/images/api/endpoints.png)
+
+**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it without credentials and checks that `/health` reports that commit. On merge to develop or main, CI signs in to Azure with OIDC (no stored credentials) and pushes the tested image to Azure Container Registry, tagged with the commit SHA.
+
+![Container healthy](docs/images/docker/container-healthy.png)
+
+**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints and the audit log are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
 
@@ -71,45 +98,66 @@ Notes:
 - Identical runs at temperature 0 differ by about ±2 cases, so differences under that are treated as noise.
 - The confidence threshold was not tuned on dev: on the test set, some wrong drafts had confidence above 0.7.
 
+**Guard:** 22 injection attacks across 7 categories (direct override, prompt leak, exfiltration, role play, indirect injection inside real complaints, tag break-out, off-topic) plus 11 benign complaints that use trigger words or demand-letter phrasing. 100% blocked and 0% over-refused across 2 runs: Azure Prompt Shields blocked 4, the guard blocked 18. 0/50 dev-set complaints refused. `python -m eval.guard_eval --gate` exits non-zero on any missed attack or over-refusal above 10%. It calls the model, so it runs manually, like the live eval.
+
+**Promotion gate:** each eval run logs metrics and a system version (prompt hash, git SHA, model and embedding deployments, temperature) to MLflow. `--promote` moves the `champion` tag only if the guard gate passes, escalation stays under the 75% cap, and triage accuracy, draft accuracy and coverage are within 0.04 (±2 cases) of the current champion; it refuses on a dirty working tree. Baseline `champion-v1` (dev, after the guard changes): triage 0.42, coverage 0.32, draft accuracy 0.81, escalation 0.68, no refusals, all within the earlier 3-run ranges. An unchanged re-run passed the gate.
+
 ## Repository layout
 
 ```
 agent/          graph, nodes, rules, state, LLM client, audit log, tracing
 agent/tools/    SQL statistics and vector search
+api/            FastAPI service
 pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
-eval/           set builder, agent eval, retrieval eval, results
+infra/azure/    Terraform for ACR, Container Apps, Key Vault and identities; state bootstrap script
+eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
 tests/unit/     offline unit tests
 scripts/        CFPB file upload helper
+ui/             Streamlit review and monitoring app
 ```
 
 ## Running
 
-Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure.
 
 ```
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 python -m agent.run <complaint_id>
 python -m eval.run_eval dev --runs 3 --tag <name>
+python -m eval.run_eval dev --tag <name> --gate
+python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
+python -m eval.guard_eval --gate
 pytest -q
-ruff check eval agent tests
+ruff check eval agent tests ui api
+python -m agent.review_cli <run_id>
+python -m streamlit run ui/review_app.py --server.address localhost
+uvicorn api.main:app --host 127.0.0.1 --port 8765
+docker build -t complaints-copilot:dev .
+docker run --rm -p 127.0.0.1:8765:8000 --env-file .env complaints-copilot:dev
+infra\azure\bootstrap.cmd <storage-account-name>
+terraform -chdir=infra/azure init -backend-config=backend.hcl
+terraform -chdir=infra/azure plan -out tfplan
+terraform -chdir=infra/azure apply tfplan
 ```
 
 Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search endpoint is created per working session and deleted afterwards to control cost.
 
 ## CI
 
-GitHub Actions runs ruff and the offline unit tests on every push and pull request, with read-only permissions and no cloud credentials. The live eval runs manually before merges.
+GitHub Actions runs ruff and the offline unit tests on every push and pull request, then builds the Docker image and checks that `/health` reports the commit. On merge to develop or main it signs in to Azure with OIDC and pushes the tested image to ACR. No cloud credentials are stored; pull request runs cannot reach Azure. The live eval runs manually before merges.
 
 ## Known limitations
 
 - CFPB labels are noisy ground truth; US data, English narratives.
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
-- Dependencies are not yet pinned with a lock file.
+- The API has no authentication yet; the deployed app is reachable only from an allowlisted IP.
+- ACR Basic SKU; production would use Premium with a private endpoint.
+- Checkpoints and the audit log are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
 
 ## Data
 
