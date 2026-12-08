@@ -1,5 +1,7 @@
 # Complaints Copilot
 
+[![ci](https://github.com/AiEnthu2026/complaints-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/AiEnthu2026/complaints-copilot/actions/workflows/ci.yml)
+
 Agentic assistant for a bank complaints team, built with LangGraph on Azure AI Foundry and Databricks. For each credit card complaint it screens the input, triages the issue, retrieves similar past cases, decides whether to draft a response, escalate or refuse, checks its own draft, and logs the decision with its reason. A human approves every draft.
 
 ## Architecture
@@ -67,7 +69,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 **Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment. Each node's span drills down to the model call: the triage span shows the structured-output chain, the Azure OpenAI call with its token count and estimated cost, and the output parsing.
 
-![LangGraph trace](docs/images/mlflow/trace-langraph.png)
+![LangGraph trace](docs/images/mlflow/trace-langgraph.png)
 
 ![Triage span detail](docs/images/mlflow/trace-triage.png)
 
