@@ -63,9 +63,13 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 **Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints and the audit log are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
-**Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment.
+![Deployed health check](docs/images/deploy/health.png)
+
+**Observability:** MLflow tracing to Databricks (LangGraph autolog with retriever and SQL tool spans); eval runs log to a separate experiment. Each node's span drills down to the model call: the triage span shows the structured-output chain, the Azure OpenAI call with its token count and estimated cost, and the output parsing.
 
 ![LangGraph trace](docs/images/mlflow/trace-langraph.png)
+
+![Triage span detail](docs/images/mlflow/trace-triage.png)
 
 ## Evaluation
 
@@ -162,3 +166,7 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 ## Data
 
 [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-research/consumer-complaints/) (public domain). Narratives are published with personal information already removed by the CFPB.
+
+## About
+
+Personal portfolio project. Contributions are not open at this time.
