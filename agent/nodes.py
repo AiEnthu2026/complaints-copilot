@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from typing import Literal
 
@@ -203,22 +204,53 @@ def citation_issues(state: AgentState) -> list[str]:
     return issues
 
 
-def self_check(state: AgentState) -> dict:
-    issues = citation_issues(state)
+GENERIC = {"bank", "financial", "corporation", "holdings", "company", "services",
+           "group", "national", "association", "inc", "llc", "corp"}
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower().replace(".", "")))
+
+
+def attribution_issues(state: AgentState) -> list[str]:
+    note = state.get("reviewer_note", "").lower().replace(".", "")
+    cases = {c["complaint_id"]: c for c in state.get("similar_cases", [])}
+    issues = []
+    for cid in state.get("cited_ids", []):
+        case = cases.get(cid)
+        pos = note.find(f"[{cid}]")
+        if not case or pos < 0:
+            continue
+        if case["company"] == state.get("company"):
+            continue
+        names = {w for w in _words(case["company"]) if len(w) >= 4 and w not in GENERIC}
+        if not names & _words(note[max(0, pos - 150): pos + 150]):
+            issues.append(f"cited case {cid} without naming its company ({case['company']})")
+    return issues
+
+
+def compliance_reviewer(state: AgentState) -> dict:
     user = (f"<complaint>{_escape(state['narrative'])}</complaint>\n\n{_context(state)}\n\n"
             f"<customer_reply>{state['draft']}</customer_reply>\n\n"
             f"<reviewer_note>{state['reviewer_note']}</reviewer_note>")
     result, tokens = llm.structured(CheckResult, [("system", CHECK_PROMPT), ("user", user)])
-    if not result.passed:
-        issues += result.issues
+    issues = [] if result.passed else (result.issues or ["compliance check failed without detail"])
+    return {"compliance_issues": issues, "tokens": tokens}
+
+
+def citation_reviewer(state: AgentState) -> dict:
+    return {"citation_findings": citation_issues(state) + attribution_issues(state)}
+
+
+def review_gate(state: AgentState) -> dict:
+    issues = state.get("citation_findings", []) + state.get("compliance_issues", [])
     passed = not issues
     failures = state.get("failures", 0) + (0 if passed else 1)
-    update = {"check_passed": passed, "checked_at": time.time(), "check_notes": "; ".join(issues) or "ok",
-              "failures": failures, "tokens": tokens}
-    total = state.get("tokens", 0) + tokens
-    blocker = rules.redraft_blocker(failures, total) if not passed else None
+    update = {"check_passed": passed, "checked_at": time.time(),
+              "check_notes": "; ".join(issues) or "ok", "failures": failures}
+    blocker = rules.redraft_blocker(failures, state.get("tokens", 0)) if not passed else None
     if blocker:
-        update |= {"decision": "escalate", "reason": blocker + (": " + "; ".join(issues) if issues else "")}
+        update |= {"decision": "escalate", "reason": blocker + ": " + "; ".join(issues)}
     return update
 
 

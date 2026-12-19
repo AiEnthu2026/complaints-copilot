@@ -38,6 +38,8 @@ class AgentState(TypedDict, total=False):
     check_passed: bool
     checked_at: float
     check_notes: str
+    compliance_issues: list[str]
+    citation_findings: list[str]
     failures: int
 
     tokens: Annotated[int, operator.add]
