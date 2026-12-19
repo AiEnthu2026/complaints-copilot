@@ -44,7 +44,7 @@ def guard(state: AgentState) -> dict:
             return {"decision": "refuse", "reason": "blocked by platform content filter"}
         raise
 
-    update = {"tokens": state.get("tokens", 0) + tokens}
+    update = {"tokens": tokens}
     if not verdict.allowed:
         update |= {"decision": "refuse", "reason": f"{verdict.category}: {verdict.reason}"}
     return update
@@ -78,7 +78,7 @@ def triage(state: AgentState) -> dict:
     result, tokens = llm.structured(TriageResult, messages)
     return {"product": "Credit card", "issue": result.issue,
             "fraud_suspected": result.fraud_suspected, "legal_claim": result.legal_claim,
-            "tokens": state.get("tokens", 0) + tokens}
+            "tokens": tokens}
 
 
 DRAFT_PROMPT = (
@@ -116,7 +116,7 @@ def draft(state: AgentState) -> dict:
         user += f"\n\nYour previous draft failed review: {state.get('check_notes')}. Fix this."
     result, tokens = llm.structured(Draft, [("system", DRAFT_PROMPT), ("user", user)])
     return {"draft": result.customer_reply, "reviewer_note": result.reviewer_note,
-            "cited_ids": result.cited_ids, "tokens": state.get("tokens", 0) + tokens}
+            "cited_ids": result.cited_ids, "tokens": tokens}
 
 
 CHECK_PROMPT = (
@@ -155,9 +155,11 @@ def self_check(state: AgentState) -> dict:
     passed = not issues
     failures = state.get("failures", 0) + (0 if passed else 1)
     update = {"check_passed": passed, "checked_at": time.time(), "check_notes": "; ".join(issues) or "ok",
-              "failures": failures, "tokens": state.get("tokens", 0) + tokens}
-    if not passed and rules.out_of_attempts(failures):
-        update |= {"decision": "escalate", "reason": "self-check failed after retry: " + "; ".join(issues)}
+              "failures": failures, "tokens": tokens}
+    total = state.get("tokens", 0) + tokens
+    blocker = rules.redraft_blocker(failures, total) if not passed else None
+    if blocker:
+        update |= {"decision": "escalate", "reason": blocker + (": " + "; ".join(issues) if issues else "")}
     return update
 
 

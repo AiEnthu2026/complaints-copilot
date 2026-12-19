@@ -17,26 +17,29 @@ Agentic assistant for a bank complaints team, built with LangGraph on Azure AI F
 
 ```mermaid
 flowchart LR
-    G[guard] -->|allowed| T[triage]
+    B[budget_gate] -->|under daily cap| G[guard]
+    B -->|daily cap reached| L[log]
+    G -->|allowed| T[triage]
     T --> R[retrieve] --> D[decide]
     T --> S[stats] --> D
-    G -->|refused| L[log]
+    G -->|refused| L
     D -->|escalate| L
     D -->|draft| W[draft] --> C[self_check]
     C -->|failed, retry| W
     C -->|passed| H[human_review] --> L
-    C -->|out of retries| L
+    C -->|out of retries or over budget| L
 ```
 
 | Node | What it does |
 |---|---|
+| budget_gate | Escalates new runs once the day's token total reaches the daily cap |
 | guard | Classifies input (complaint, prompt injection, off topic, request for someone else's data); Azure content filter blocks are refused. Narratives are escaped before being wrapped in tags in every prompt |
 | triage | Structured output: one of 15 CFPB issue categories, plus fraud and legal-claim flags |
 | retrieve | 5 nearest past complaints from Vector Search, excluding the complaint itself |
 | stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
-| decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims or a complaint spike |
+| decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims, a complaint spike or a request over its token budget |
 | draft | Customer reply plus an internal reviewer note citing similar cases |
-| self_check | Citation checks in code, then an LLM judge; up to 2 attempts before escalation |
+| self_check | Citation checks in code, then an LLM judge; up to 2 attempts, or until the request's token budget is reached, before escalation |
 | human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
 | log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
 
@@ -55,6 +58,8 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Monitoring](docs/images/streamlit/monitoring.png)
 
+**Cost controls:** every model call goes through one function that records its tokens in a SQLite counter keyed by timezone and local business day (`BUDGET_TZ`, default Australia/Sydney), so runs that fail midway are still counted. A gate before guard escalates new runs once the day reaches 500,000 tokens. Each request has a 12,000-token budget, about 1.3x the largest run in the eval sets (median about 1,500, p95 4,300-6,300); a request over it escalates instead of drafting or redrafting, so a valid complaint is never dropped.
+
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
 ![API endpoints](docs/images/api/endpoints.png)
@@ -63,7 +68,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Container healthy](docs/images/docker/container-healthy.png)
 
-**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints and the audit log are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
+**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints, the audit log and the usage counter are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
 ![Deployed health check](docs/images/deploy/health.png)
 
@@ -163,7 +168,8 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
 - The API has no authentication yet; the deployed app is reachable only from an allowlisted IP.
 - ACR Basic SKU; production would use Premium with a private endpoint.
-- Checkpoints and the audit log are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
+- Checkpoints, the audit log and the usage counter are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
+- The daily cap is checked when a run starts, so runs started together near the cap can overshoot it slightly.
 
 ## Data
 
