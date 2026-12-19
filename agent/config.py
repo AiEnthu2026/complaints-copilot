@@ -18,3 +18,5 @@ GOLD_TABLE = "dev.complaints.gold_cc_complaints"
 
 VS_ENDPOINT = "vs-complaints"
 VS_INDEX = "dev.complaints.cc_embeddings_index"
+
+BUDGET_TZ = os.environ.get("BUDGET_TZ", "Australia/Sydney")

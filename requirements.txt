@@ -12,4 +12,5 @@ pydantic
 pytest
 python-dotenv
 streamlit
+tzdata
 uvicorn

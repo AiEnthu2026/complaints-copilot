@@ -27,3 +27,12 @@ def test_context_includes_ids_companies_and_stats():
     text = nodes._context(state)
     assert "[1]" in text and "BANK A" in text
     assert "40 similar complaints" in text and "25%" in text
+
+
+def test_self_check_returns_its_update(monkeypatch):
+    monkeypatch.setattr(nodes.llm, "structured",
+                        lambda schema, messages: (nodes.CheckResult(issues=[], passed=True), 50))
+    state = {"narrative": "late fee", "draft": "We are looking into it.",
+             "reviewer_note": "Similar cases noted.", "similar_cases": [], "cited_ids": []}
+    out = nodes.self_check(state)
+    assert out["check_passed"] is True and out["tokens"] == 50
