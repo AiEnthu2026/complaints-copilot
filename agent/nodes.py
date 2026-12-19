@@ -1,12 +1,15 @@
+import json
 import time
 from typing import Literal
 
 from langgraph.types import interrupt
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel
 
 from agent import llm, rules
 from agent.labels import DEFINITIONS, ISSUES
 from agent.state import AgentState
+from agent.tools import draft_tools
 
 
 def _escape(text: str) -> str:
@@ -81,6 +84,53 @@ def triage(state: AgentState) -> dict:
             "tokens": tokens}
 
 
+RESEARCH_PROMPT = (
+    "Before a reply is drafted, you may look up more past cases or statistics. "
+    "Call a tool only if the provided cases and statistics do not cover a problem the "
+    "customer raises. When you have enough, reply with the single word: done."
+)
+
+
+def _merge(cases: list, found: list) -> list:
+    merged, seen = list(cases), {c["complaint_id"] for c in cases}
+    for c in found:
+        if c["complaint_id"] not in seen:
+            merged.append(c)
+            seen.add(c["complaint_id"])
+    return merged
+
+
+def _run_tool(call: dict, by_name: dict):
+    tool = by_name.get(call["name"])
+    if tool is None:
+        return {"error": f"unknown tool {call['name']}"}
+    try:
+        return tool.invoke(call["args"])
+    except Exception as e:
+        return {"error": f"invalid arguments: {e}"}
+
+
+def _research(state: AgentState, user: str) -> tuple[list, dict, int]:
+    tools = draft_tools.make_tools(state["complaint_id"], state["company"])
+    by_name = {t.name: t for t in tools}
+    messages = [SystemMessage(RESEARCH_PROMPT), HumanMessage(user)]
+    found, extra_stats, tokens = [], {}, 0
+    for _ in range(rules.MAX_TOOL_CALLS):
+        msg, used = llm.call_with_tools(messages, tools)
+        tokens += used
+        if not msg.tool_calls:
+            break
+        messages.append(msg)
+        for call in msg.tool_calls:
+            result = _run_tool(call, by_name)
+            if call["name"] == "search_cases" and isinstance(result, list):
+                found += result
+            elif call["name"] == "get_stats" and "error" not in result:
+                extra_stats[call["args"]["issue"]] = result
+            messages.append(ToolMessage(content=json.dumps(result), tool_call_id=call["id"]))
+    return found, extra_stats, tokens
+
+
 DRAFT_PROMPT = (
     "You draft responses for a bank's complaints team. A human reviews every draft. "
     "Write two things: (1) customer_reply: empathetic, plain English, acknowledges the issue, "
@@ -106,17 +156,26 @@ def _context(state: AgentState) -> str:
     s = state.get("stats", {})
     stats = (f"{int(s.get('similar_6m', 0))} similar complaints about this company in 6 months; "
              f"{s.get('monetary_relief_pct', 0):.0%} closed with monetary relief.")
+    for issue, x in state.get("extra_stats", {}).items():
+        stats += (f"\nFor {issue}: {int(x.get('similar_6m', 0))} similar complaints in 6 months; "
+                  f"{x.get('monetary_relief_pct', 0):.0%} closed with monetary relief.")
     return f"Similar past cases:\n{cases}\n\nStatistics: {stats}"
 
 
 def draft(state: AgentState) -> dict:
-    user = (f"<complaint company=\"{state['company']}\" issue=\"{state['issue']}\">"
-            f"{_escape(state['narrative'])}</complaint>\n\n{_context(state)}")
+    header = f"<complaint company=\"{state['company']}\" issue=\"{state['issue']}\">{_escape(state['narrative'])}</complaint>"
+    cases, extra_stats, research_tokens = state.get("similar_cases", []), state.get("extra_stats", {}), 0
+    if not state.get("failures"):
+        found, extra_stats, research_tokens = _research(state, f"{header}\n\n{_context(state)}")
+        cases = _merge(cases, found)
+    view = {**state, "similar_cases": cases, "extra_stats": extra_stats}
+    user = f"{header}\n\n{_context(view)}"
     if state.get("failures"):
         user += f"\n\nYour previous draft failed review: {state.get('check_notes')}. Fix this."
     result, tokens = llm.structured(Draft, [("system", DRAFT_PROMPT), ("user", user)])
     return {"draft": result.customer_reply, "reviewer_note": result.reviewer_note,
-            "cited_ids": result.cited_ids, "tokens": tokens}
+            "cited_ids": result.cited_ids, "similar_cases": cases, "extra_stats": extra_stats,
+            "tokens": research_tokens + tokens}
 
 
 CHECK_PROMPT = (
