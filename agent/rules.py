@@ -11,6 +11,7 @@ SPIKE_RATIO = 1.5
 MAX_FAILURES = 2
 REQUEST_TOKEN_BUDGET = 12_000
 DAILY_TOKEN_BUDGET = 500_000
+MAX_TOOL_CALLS = 3
 
 
 def over_budget(tokens: int) -> bool:

@@ -31,3 +31,10 @@ def structured(schema, messages):
     tokens = (res["raw"].usage_metadata or {}).get("total_tokens", 0)
     usage.record(tokens)
     return res["parsed"], tokens
+
+
+def call_with_tools(messages, tools, tool_choice=None):
+    msg = chat().bind_tools(tools, tool_choice=tool_choice).invoke(messages)
+    tokens = (msg.usage_metadata or {}).get("total_tokens", 0)
+    usage.record(tokens)
+    return msg, tokens

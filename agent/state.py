@@ -28,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     similar_cases: list[SimilarCase]
     stats: dict[str, float]
+    extra_stats: dict[str, dict[str, float]]
 
     decision: Literal["draft", "escalate", "refuse"]
     reason: str

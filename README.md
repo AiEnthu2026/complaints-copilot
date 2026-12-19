@@ -38,7 +38,7 @@ flowchart LR
 | retrieve | 5 nearest past complaints from Vector Search, excluding the complaint itself |
 | stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
 | decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims, a complaint spike or a request over its token budget |
-| draft | Customer reply plus an internal reviewer note citing similar cases |
+| draft | Optional research first: the model may call two read-only tools, up to 3 rounds, and found cases are merged into the state the validators read. Then a customer reply plus an internal reviewer note citing similar cases |
 | self_check | Citation checks in code, then an LLM judge; up to 2 attempts, or until the request's token budget is reached, before escalation |
 | human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
 | log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
@@ -59,6 +59,8 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 ![Monitoring](docs/images/streamlit/monitoring.png)
 
 **Cost controls:** every model call goes through one function that records its tokens in a SQLite counter keyed by timezone and local business day (`BUDGET_TZ`, default Australia/Sydney), so runs that fail midway are still counted. A gate before guard escalates new runs once the day reaches 500,000 tokens. Each request has a 12,000-token budget, about 1.3x the largest run in the eval sets (median about 1,500, p95 4,300-6,300); a request over it escalates instead of drafting or redrafting, so a valid complaint is never dropped.
+
+**Tool calling:** before the first draft, the model can look up more past cases (`search_cases`) or statistics for another issue (`get_stats`). Values the model must not control, the company and the complaint to exclude, are bound in code; `k` is clamped to 1–5 and the issue is validated against the 15 categories, and a bad call returns an error the model can correct. Research runs at most 3 rounds and only on the first draft; a redraft reuses what was found. Found cases are merged into the cases the citation check and the LLM judge read, so citing one passes. In live runs the model made no tool calls when the retrieved cases covered the complaint; on the same complaint the research step added about 1,400 tokens and 2 s (3,801 to 5,193 tokens). `python -m eval.tool_smoke <complaint_id>` forces a tool call to check the tools end to end.
 
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
@@ -117,9 +119,9 @@ Notes:
 
 ```
 agent/          graph, nodes, rules, state, LLM client, audit log, tracing
-agent/tools/    SQL statistics and vector search
+agent/tools/    SQL statistics, vector search and the draft research tools
 api/            FastAPI service
-pipelines/      Databricks notebooks 01–05 (Bronze, Silver, Gold, embeddings, vector index)
+pipelines/      Databricks notebooks 01-05 (Bronze, Silver, Gold, embeddings, vector index)
 infra/          Unity Catalog schema and volume setup
 infra/azure/    Terraform for ACR, Container Apps, Key Vault and identities; state bootstrap script
 eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
@@ -142,6 +144,7 @@ python -m eval.run_eval dev --tag <name> --gate
 python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
 python -m eval.guard_eval --gate
+python -m eval.tool_smoke <complaint_id>
 pytest -q
 ruff check eval agent tests ui api
 python -m agent.review_cli <run_id>
@@ -170,6 +173,7 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - ACR Basic SKU; production would use Premium with a private endpoint.
 - Checkpoints, the audit log and the usage counter are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
 - The daily cap is checked when a run starts, so runs started together near the cap can overshoot it slightly.
+- The research step adds tokens and latency even when no tool is called; it sends the full context, so a shorter summary would cut that.
 
 ## Data
 
