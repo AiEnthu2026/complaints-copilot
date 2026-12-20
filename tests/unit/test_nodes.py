@@ -32,13 +32,38 @@ def test_context_includes_ids_companies_and_stats():
     assert "40 similar complaints" in text and "25%" in text
 
 
-def test_self_check_returns_its_update(monkeypatch):
+def test_compliance_reviewer_returns_its_update(monkeypatch):
     monkeypatch.setattr(nodes.llm, "structured",
                         lambda schema, messages: (nodes.CheckResult(issues=[], passed=True), 50))
     state = {"narrative": "late fee", "draft": "We are looking into it.",
              "reviewer_note": "Similar cases noted.", "similar_cases": [], "cited_ids": []}
-    out = nodes.self_check(state)
-    assert out["check_passed"] is True and out["tokens"] == 50
+    out = nodes.compliance_reviewer(state)
+    assert out["compliance_issues"] == [] and out["tokens"] == 50
+
+
+def test_attribution_flags_unnamed_company():
+    state = {"cited_ids": ["9"], "similar_cases": [CASE | {"company": "SYNCHRONY FINANCIAL"}],
+             "reviewer_note": "A similar late fee case [9] was resolved quickly."}
+    assert nodes.attribution_issues(state)
+
+
+def test_attribution_passes_when_company_named():
+    state = {"cited_ids": ["9"], "similar_cases": [CASE | {"company": "SYNCHRONY FINANCIAL"}],
+             "reviewer_note": "In a Synchrony case [9], the fee was reviewed."}
+    assert nodes.attribution_issues(state) == []
+
+
+def test_attribution_skips_same_company_case():
+    state = {"company": "U.S. BANCORP", "cited_ids": ["9"],
+             "similar_cases": [CASE | {"company": "U.S. BANCORP"}],
+             "reviewer_note": "A similar U.S. Bank case [9] was reviewed."}
+    assert nodes.attribution_issues(state) == []
+
+
+def test_review_gate_combines_both_reviewers():
+    state = {"citation_findings": ["cited unknown case 7"], "compliance_issues": [], "failures": 0, "tokens": 100}
+    out = nodes.review_gate(state)
+    assert out["check_passed"] is False and "unknown case 7" in out["check_notes"]
 
 
 CASE = {"complaint_id": "9", "product": "Credit card", "issue": "Fees or interest",

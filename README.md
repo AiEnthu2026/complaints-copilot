@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/AiEnthu2026/complaints-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/AiEnthu2026/complaints-copilot/actions/workflows/ci.yml)
 
-Agentic assistant for a bank complaints team, built with LangGraph on Azure AI Foundry and Databricks. For each credit card complaint it screens the input, triages the issue, retrieves similar past cases, decides whether to draft a response, escalate or refuse, checks its own draft, and logs the decision with its reason. A human approves every draft.
+Agentic assistant for a bank complaints team, built with LangGraph on Azure AI Foundry and Databricks. For each credit card complaint it screens the input, triages the issue, retrieves similar past cases, decides whether to draft a response, escalate or refuse, has the draft checked by a review panel, and logs the decision with its reason. A human approves every draft.
 
 ## Architecture
 
@@ -24,10 +24,12 @@ flowchart LR
     T --> S[stats] --> D
     G -->|refused| L
     D -->|escalate| L
-    D -->|draft| W[draft] --> C[self_check]
-    C -->|failed, retry| W
-    C -->|passed| H[human_review] --> L
-    C -->|out of retries or over budget| L
+    D -->|draft| W[draft]
+    W --> CR[compliance_reviewer] --> RG[review_gate]
+    W --> CI[citation_reviewer] --> RG
+    RG -->|failed, retry| W
+    RG -->|passed| H[human_review] --> L
+    RG -->|out of retries or over budget| L
 ```
 
 | Node | What it does |
@@ -39,7 +41,9 @@ flowchart LR
 | stats | SQL over Gold: 6-month volume, recent vs prior 3 months, monetary relief rate |
 | decide | Rules: escalate on low confidence, vulnerable-customer tags, high-risk issues, suspected fraud, legal claims, a complaint spike or a request over its token budget |
 | draft | Optional research first: the model may call two read-only tools, up to 3 rounds, and found cases are merged into the state the validators read. Then a customer reply plus an internal reviewer note citing similar cases |
-| self_check | Citation checks in code, then an LLM judge; up to 2 attempts, or until the request's token budget is reached, before escalation |
+| compliance_reviewer | LLM judge: no outcome promises or case IDs in the reply, the note consistent with the case data, the reply addresses the complaint |
+| citation_reviewer | Code checks: every cited ID is a case the drafter saw, no case IDs in the reply, and a cited case from another company is named beside its citation |
+| review_gate | Joins both reviewers; up to 2 attempts, or until the request's token budget is reached, before escalation |
 | human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
 | log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
 
@@ -50,7 +54,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Fan-out trace](docs/images/mlflow/trace-fanout.png)
 
-**Human review:** the run pauses after `self_check` and resumes when a reviewer acts, even from another process, because state is checkpointed per run. Agent latency and reviewer wait are logged separately.
+**Human review:** the run pauses after `review_gate` and resumes when a reviewer acts, even from another process, because state is checkpointed per run. Agent latency and reviewer wait are logged separately.
 
 ![Review UI](docs/images/streamlit/review-ui.png)
 
@@ -61,6 +65,12 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 **Cost controls:** every model call goes through one function that records its tokens in a SQLite counter keyed by timezone and local business day (`BUDGET_TZ`, default Australia/Sydney), so runs that fail midway are still counted. A gate before guard escalates new runs once the day reaches 500,000 tokens. Each request has a 12,000-token budget, about 1.3x the largest run in the eval sets (median about 1,500, p95 4,300-6,300); a request over it escalates instead of drafting or redrafting, so a valid complaint is never dropped.
 
 **Tool calling:** before the first draft, the model can look up more past cases (`search_cases`) or statistics for another issue (`get_stats`). Values the model must not control, the company and the complaint to exclude, are bound in code; `k` is clamped to 1–5 and the issue is validated against the 15 categories, and a bad call returns an error the model can correct. Research runs at most 3 rounds and only on the first draft; a redraft reuses what was found. Found cases are merged into the cases the citation check and the LLM judge read, so citing one passes. In live runs the model made no tool calls when the retrieved cases covered the complaint; on the same complaint the research step added about 1,400 tokens and 2 s (3,801 to 5,193 tokens). `python -m eval.tool_smoke <complaint_id>` forces a tool call to check the tools end to end.
+
+**Review panel:** each draft is checked by two reviewers in parallel, an LLM judge for compliance and code for citations, and a gate joins their results. Each reviewer writes its own state field, so a redraft replaces earlier findings instead of accumulating them. The company-attribution check moved into code after the LLM judge passed notes that cited cases without naming their companies; its first live run flagged a same-company case cited by brand name (U.S. Bank for U.S. Bancorp), so same-company citations are exempt.
+
+**MCP server:** `agent/mcp_server.py` exposes `search_cases` and `get_stats` over the Model Context Protocol (Python SDK 2.x, stdio transport), so any MCP client can discover and call them. The limits are enforced in the server: `k` is clamped to 1–5 and the issue is validated, and `get_stats` takes a complaint ID and looks up its company itself, so a client cannot request another company's statistics by name. The tools redirect stdout to stderr, because a library notice printed to stdout broke the stdio channel. `python -m eval.mcp_smoke` starts the server, lists its tools and calls one.
+
+**Alerts:** `agent/alerts.py` posts to an incoming webhook (`ALERT_WEBHOOK_URL`, Slack or Discord format) at most once per alert kind per local day, deduplicated with an atomic insert in the usage store. The budget gate alerts when the daily cap is first reached, and `python -m agent.slo_check` reads the last 24 hours of the audit log, alerts on any SLO breach and exits non-zero, so a scheduler can run it. A failed send is logged to stderr and never fails the run; because the day's slot is claimed before sending, a failed send is not retried that day.
 
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
@@ -104,6 +114,8 @@ Stratified 50-case dev and test sets (3 per issue, plus extra cases for the larg
 | Draft accuracy | 0.82 | 0.78–0.86 |
 | Flip rate (prediction changed in any run) | 18% over 3 runs | |
 
+**Regression after tool calling and the review panel (dev, 1 run):** triage 0.48, coverage 0.34, draft accuracy 0.88, escalation 0.66, passing the promotion gate. All 17 drafts passed review, with no escalations from the new citation checks. Triage code is unchanged, so its 0.48 reflects run-to-run variation. Drafting runs used 4,200–9,100 tokens, under the 12,000-token request budget.
+
 **Retrieval label agreement@5:** 0.41 dev, 0.35 test; hit@5: 0.64 dev, 0.62 test.
 
 Notes:
@@ -118,7 +130,7 @@ Notes:
 ## Repository layout
 
 ```
-agent/          graph, nodes, rules, state, LLM client, audit log, tracing
+agent/          graph, nodes, rules, state, LLM client, audit log, tracing, MCP server
 agent/tools/    SQL statistics, vector search and the draft research tools
 api/            FastAPI service
 pipelines/      Databricks notebooks 01-05 (Bronze, Silver, Gold, embeddings, vector index)
@@ -139,12 +151,14 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.lock
 python -m agent.run <complaint_id>
+python -m agent.slo_check
 python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.run_eval dev --tag <name> --gate
 python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
 python -m eval.guard_eval --gate
 python -m eval.tool_smoke <complaint_id>
+python -m eval.mcp_smoke
 pytest -q
 ruff check eval agent tests ui api
 python -m agent.review_cli <run_id>
@@ -174,6 +188,7 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - Checkpoints, the audit log and the usage counter are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
 - The daily cap is checked when a run starts, so runs started together near the cap can overshoot it slightly.
 - The research step adds tokens and latency even when no tool is called; it sends the full context, so a shorter summary would cut that.
+- The company-attribution check matches company names near each citation, so another company's brand or subsidiary name (for example Comenity for Bread Financial) can be flagged.
 
 ## Data
 

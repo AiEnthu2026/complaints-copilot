@@ -51,3 +51,8 @@ def test_gate_passes_under_budget(monkeypatch):
     monkeypatch.setattr(graph.usage, "today_total", lambda: 0)
     assert graph.budget_gate({}) == {}
     assert graph.after_gate({}) == "guard"
+
+
+def test_draft_fans_out_to_both_reviewers():
+    edges = {(e.source, e.target) for e in build().get_graph().edges}
+    assert {("draft", "compliance_reviewer"), ("draft", "citation_reviewer")} <= edges
