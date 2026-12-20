@@ -4,6 +4,7 @@ databricks-sql-connector[pyarrow]
 fastapi
 httpx
 langgraph-checkpoint-sqlite
+langgraph-checkpoint-postgres
 langchain-openai
 langgraph
 mlflow
