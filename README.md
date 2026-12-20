@@ -70,6 +70,8 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 **MCP server:** `agent/mcp_server.py` exposes `search_cases` and `get_stats` over the Model Context Protocol (Python SDK 2.x, stdio transport), so any MCP client can discover and call them. The limits are enforced in the server: `k` is clamped to 1–5 and the issue is validated, and `get_stats` takes a complaint ID and looks up its company itself, so a client cannot request another company's statistics by name. The tools redirect stdout to stderr, because a library notice printed to stdout broke the stdio channel. `python -m eval.mcp_smoke` starts the server, lists its tools and calls one.
 
+**Alerts:** `agent/alerts.py` posts to an incoming webhook (`ALERT_WEBHOOK_URL`, Slack or Discord format) at most once per alert kind per local day, deduplicated with an atomic insert in the usage store. The budget gate alerts when the daily cap is first reached, and `python -m agent.slo_check` reads the last 24 hours of the audit log, alerts on any SLO breach and exits non-zero, so a scheduler can run it. A failed send is logged to stderr and never fails the run; because the day's slot is claimed before sending, a failed send is not retried that day.
+
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
 ![API endpoints](docs/images/api/endpoints.png)
@@ -149,6 +151,7 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.lock
 python -m agent.run <complaint_id>
+python -m agent.slo_check
 python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.run_eval dev --tag <name> --gate
 python -m eval.run_eval dev --tag <name> --promote

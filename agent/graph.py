@@ -2,7 +2,7 @@ import json
 
 from langgraph.graph import END, START, StateGraph
 
-from agent import audit, rules, usage
+from agent import alerts, audit, rules, usage
 from agent.nodes import citation_reviewer, compliance_reviewer, draft, guard, human_review, review_gate, triage
 from agent.state import AgentState
 from agent.tools import sql, vector
@@ -11,6 +11,7 @@ from agent.tools import sql, vector
 def budget_gate(state: AgentState) -> dict:
     total = usage.today_total()
     if rules.daily_budget_reached(total):
+        alerts.send("daily_budget", f"daily token budget reached: {total} tokens; new runs are escalating")
         return {"decision": "escalate", "reason": f"daily token budget reached: {total} tokens"}
     return {}
 
