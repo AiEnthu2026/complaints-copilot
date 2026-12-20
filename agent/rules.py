@@ -9,10 +9,29 @@ HIGH_RISK_ISSUES = {
 SPIKE_MIN_RECENT = 20
 SPIKE_RATIO = 1.5
 MAX_FAILURES = 2
+REQUEST_TOKEN_BUDGET = 12_000
+DAILY_TOKEN_BUDGET = 500_000
+MAX_TOOL_CALLS = 3
+
+
+def over_budget(tokens: int) -> bool:
+    return tokens >= REQUEST_TOKEN_BUDGET
+
+
+def daily_budget_reached(total: int) -> bool:
+    return total >= DAILY_TOKEN_BUDGET
 
 
 def out_of_attempts(failures: int) -> bool:
     return failures >= MAX_FAILURES
+
+
+def redraft_blocker(failures: int, tokens: int) -> str | None:
+    if over_budget(tokens):
+        return f"token budget exceeded before redraft: {tokens} tokens"
+    if out_of_attempts(failures):
+        return "self-check failed after retry"
+    return None
 
 
 def confidence(similar_cases: list[dict], issue: str) -> float:
@@ -38,6 +57,8 @@ def escalation_reasons(state: dict) -> list[str]:
         reasons.append("suspected fraud or unauthorised use")
     if state.get("legal_claim"):
         reasons.append("legal or regulatory claim")
+    if over_budget(state.get("tokens", 0)):
+        reasons.append(f"token budget exceeded: {state.get('tokens', 0)} tokens")
     stats = state.get("stats") or {}
     recent, prior = stats.get("recent_3m", 0), stats.get("prior_3m", 0)
     if recent >= SPIKE_MIN_RECENT and recent >= SPIKE_RATIO * max(prior, 1):

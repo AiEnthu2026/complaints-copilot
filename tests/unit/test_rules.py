@@ -61,3 +61,20 @@ def test_suspected_fraud_escalates():
 def test_legal_claim_escalates():
     out = rules.decide(base(legal_claim=True))
     assert out["decision"] == "escalate" and "legal" in out["reason"]
+
+
+def test_over_budget_at_limit():
+    assert not rules.over_budget(rules.REQUEST_TOKEN_BUDGET - 1)
+    assert rules.over_budget(rules.REQUEST_TOKEN_BUDGET)
+
+
+def test_decide_escalates_when_over_budget():
+    state = {"confidence": 0.9, "issue": "Other", "tokens": rules.REQUEST_TOKEN_BUDGET}
+    out = rules.decide(state)
+    assert out["decision"] == "escalate" and "token budget" in out["reason"]
+
+
+def test_redraft_blocker_reasons():
+    assert rules.redraft_blocker(1, 100) is None
+    assert "budget" in rules.redraft_blocker(1, rules.REQUEST_TOKEN_BUDGET)
+    assert "retry" in rules.redraft_blocker(rules.MAX_FAILURES, 100)

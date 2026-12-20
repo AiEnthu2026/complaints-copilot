@@ -3,7 +3,7 @@ from functools import lru_cache
 from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 from langchain_openai import AzureChatOpenAI
 
-from agent import config
+from agent import config, usage
 
 TEMPERATURE = 0
 
@@ -28,4 +28,13 @@ def chat() -> AzureChatOpenAI:
 
 def structured(schema, messages):
     res = chat().with_structured_output(schema, include_raw=True).invoke(messages)
-    return res["parsed"], (res["raw"].usage_metadata or {}).get("total_tokens", 0)
+    tokens = (res["raw"].usage_metadata or {}).get("total_tokens", 0)
+    usage.record(tokens)
+    return res["parsed"], tokens
+
+
+def call_with_tools(messages, tools, tool_choice=None):
+    msg = chat().bind_tools(tools, tool_choice=tool_choice).invoke(messages)
+    tokens = (msg.usage_metadata or {}).get("total_tokens", 0)
+    usage.record(tokens)
+    return msg, tokens

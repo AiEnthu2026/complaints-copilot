@@ -7,9 +7,11 @@ langgraph-checkpoint-sqlite
 langchain-openai
 langgraph
 mlflow
+mcp[cli]
 openai
 pydantic
 pytest
 python-dotenv
 streamlit
+tzdata
 uvicorn

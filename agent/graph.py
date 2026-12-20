@@ -2,10 +2,22 @@ import json
 
 from langgraph.graph import END, START, StateGraph
 
-from agent import audit, rules
-from agent.nodes import draft, guard, human_review, self_check, triage
+from agent import alerts, audit, rules, usage
+from agent.nodes import citation_reviewer, compliance_reviewer, draft, guard, human_review, review_gate, triage
 from agent.state import AgentState
 from agent.tools import sql, vector
+
+
+def budget_gate(state: AgentState) -> dict:
+    total = usage.today_total()
+    if rules.daily_budget_reached(total):
+        alerts.send("daily_budget", f"daily token budget reached: {total} tokens; new runs are escalating")
+        return {"decision": "escalate", "reason": f"daily token budget reached: {total} tokens"}
+    return {}
+
+
+def after_gate(state: AgentState) -> str:
+    return "log" if state.get("decision") == "escalate" else "guard"
 
 
 def retrieve(state: AgentState) -> dict:
@@ -42,28 +54,34 @@ def after_decide(state: AgentState) -> str:
 def after_check(state: AgentState) -> str:
     if state["check_passed"]:
         return "review"
-    return "log" if rules.out_of_attempts(state["failures"]) else "draft"
+    if rules.redraft_blocker(state["failures"], state.get("tokens", 0)):
+        return "log"
+    return "draft"
 
 
 def build(checkpointer=None, human_review_enabled=False):
     g = StateGraph(AgentState)
     for name, fn in [("guard", guard), ("triage", triage), ("retrieve", retrieve),
                      ("stats", stats), ("decide", decide), ("draft", draft),
-                     ("self_check", self_check), ("log", log)]:
+                     ("compliance_reviewer", compliance_reviewer), ("citation_reviewer", citation_reviewer),
+                     ("review_gate", review_gate), ("log", log), ("budget_gate", budget_gate)]:
         g.add_node(name, fn)   
     
     if human_review_enabled:
         g.add_node("human_review", human_review)
         g.add_edge("human_review", "log")
     
-    g.add_edge(START, "guard")
+    g.add_edge(START, "budget_gate")
+    g.add_conditional_edges("budget_gate", after_gate, ["guard", "log"])
     g.add_conditional_edges("guard", after_guard, ["triage", "log"])
     g.add_edge("triage", "retrieve")
     g.add_edge("triage", "stats")
     g.add_edge(["retrieve", "stats"], "decide")
     g.add_conditional_edges("decide", after_decide, ["draft", "log"])
-    g.add_edge("draft", "self_check")
-    g.add_conditional_edges("self_check", after_check,
+    g.add_edge("draft", "compliance_reviewer")
+    g.add_edge("draft", "citation_reviewer")
+    g.add_edge(["compliance_reviewer", "citation_reviewer"], "review_gate")
+    g.add_conditional_edges("review_gate", after_check,
                             {"draft": "draft", "log": "log",
                              "review": "human_review" if human_review_enabled else "log"})
     g.add_edge("log", END)

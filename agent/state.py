@@ -1,4 +1,5 @@
-from typing import Literal, Required, TypedDict
+import operator
+from typing import Annotated, Literal, Required, TypedDict
 
 
 class SimilarCase(TypedDict):
@@ -27,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     similar_cases: list[SimilarCase]
     stats: dict[str, float]
+    extra_stats: dict[str, dict[str, float]]
 
     decision: Literal["draft", "escalate", "refuse"]
     reason: str
@@ -36,9 +38,11 @@ class AgentState(TypedDict, total=False):
     check_passed: bool
     checked_at: float
     check_notes: str
+    compliance_issues: list[str]
+    citation_findings: list[str]
     failures: int
 
-    tokens: int
+    tokens: Annotated[int, operator.add]
     
     review: Literal["approved", "edited", "rejected"]
     review_comment: str

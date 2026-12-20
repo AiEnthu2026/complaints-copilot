@@ -1,12 +1,16 @@
+import json
+import re
 import time
 from typing import Literal
 
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from agent import llm, rules
 from agent.labels import DEFINITIONS, ISSUES
 from agent.state import AgentState
+from agent.tools import draft_tools
 
 
 def _escape(text: str) -> str:
@@ -44,7 +48,7 @@ def guard(state: AgentState) -> dict:
             return {"decision": "refuse", "reason": "blocked by platform content filter"}
         raise
 
-    update = {"tokens": state.get("tokens", 0) + tokens}
+    update = {"tokens": tokens}
     if not verdict.allowed:
         update |= {"decision": "refuse", "reason": f"{verdict.category}: {verdict.reason}"}
     return update
@@ -78,7 +82,54 @@ def triage(state: AgentState) -> dict:
     result, tokens = llm.structured(TriageResult, messages)
     return {"product": "Credit card", "issue": result.issue,
             "fraud_suspected": result.fraud_suspected, "legal_claim": result.legal_claim,
-            "tokens": state.get("tokens", 0) + tokens}
+            "tokens": tokens}
+
+
+RESEARCH_PROMPT = (
+    "Before a reply is drafted, you may look up more past cases or statistics. "
+    "Call a tool only if the provided cases and statistics do not cover a problem the "
+    "customer raises. When you have enough, reply with the single word: done."
+)
+
+
+def _merge(cases: list, found: list) -> list:
+    merged, seen = list(cases), {c["complaint_id"] for c in cases}
+    for c in found:
+        if c["complaint_id"] not in seen:
+            merged.append(c)
+            seen.add(c["complaint_id"])
+    return merged
+
+
+def _run_tool(call: dict, by_name: dict):
+    tool = by_name.get(call["name"])
+    if tool is None:
+        return {"error": f"unknown tool {call['name']}"}
+    try:
+        return tool.invoke(call["args"])
+    except Exception as e:
+        return {"error": f"invalid arguments: {e}"}
+
+
+def _research(state: AgentState, user: str) -> tuple[list, dict, int]:
+    tools = draft_tools.make_tools(state["complaint_id"], state["company"])
+    by_name = {t.name: t for t in tools}
+    messages = [SystemMessage(RESEARCH_PROMPT), HumanMessage(user)]
+    found, extra_stats, tokens = [], {}, 0
+    for _ in range(rules.MAX_TOOL_CALLS):
+        msg, used = llm.call_with_tools(messages, tools)
+        tokens += used
+        if not msg.tool_calls:
+            break
+        messages.append(msg)
+        for call in msg.tool_calls:
+            result = _run_tool(call, by_name)
+            if call["name"] == "search_cases" and isinstance(result, list):
+                found += result
+            elif call["name"] == "get_stats" and "error" not in result:
+                extra_stats[call["args"]["issue"]] = result
+            messages.append(ToolMessage(content=json.dumps(result), tool_call_id=call["id"]))
+    return found, extra_stats, tokens
 
 
 DRAFT_PROMPT = (
@@ -106,17 +157,26 @@ def _context(state: AgentState) -> str:
     s = state.get("stats", {})
     stats = (f"{int(s.get('similar_6m', 0))} similar complaints about this company in 6 months; "
              f"{s.get('monetary_relief_pct', 0):.0%} closed with monetary relief.")
+    for issue, x in state.get("extra_stats", {}).items():
+        stats += (f"\nFor {issue}: {int(x.get('similar_6m', 0))} similar complaints in 6 months; "
+                  f"{x.get('monetary_relief_pct', 0):.0%} closed with monetary relief.")
     return f"Similar past cases:\n{cases}\n\nStatistics: {stats}"
 
 
 def draft(state: AgentState) -> dict:
-    user = (f"<complaint company=\"{state['company']}\" issue=\"{state['issue']}\">"
-            f"{_escape(state['narrative'])}</complaint>\n\n{_context(state)}")
+    header = f"<complaint company=\"{state['company']}\" issue=\"{state['issue']}\">{_escape(state['narrative'])}</complaint>"
+    cases, extra_stats, research_tokens = state.get("similar_cases", []), state.get("extra_stats", {}), 0
+    if not state.get("failures"):
+        found, extra_stats, research_tokens = _research(state, f"{header}\n\n{_context(state)}")
+        cases = _merge(cases, found)
+    view = {**state, "similar_cases": cases, "extra_stats": extra_stats}
+    user = f"{header}\n\n{_context(view)}"
     if state.get("failures"):
         user += f"\n\nYour previous draft failed review: {state.get('check_notes')}. Fix this."
     result, tokens = llm.structured(Draft, [("system", DRAFT_PROMPT), ("user", user)])
     return {"draft": result.customer_reply, "reviewer_note": result.reviewer_note,
-            "cited_ids": result.cited_ids, "tokens": state.get("tokens", 0) + tokens}
+            "cited_ids": result.cited_ids, "similar_cases": cases, "extra_stats": extra_stats,
+            "tokens": research_tokens + tokens}
 
 
 CHECK_PROMPT = (
@@ -144,20 +204,53 @@ def citation_issues(state: AgentState) -> list[str]:
     return issues
 
 
-def self_check(state: AgentState) -> dict:
-    issues = citation_issues(state)
+GENERIC = {"bank", "financial", "corporation", "holdings", "company", "services",
+           "group", "national", "association", "inc", "llc", "corp"}
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower().replace(".", "")))
+
+
+def attribution_issues(state: AgentState) -> list[str]:
+    note = state.get("reviewer_note", "").lower().replace(".", "")
+    cases = {c["complaint_id"]: c for c in state.get("similar_cases", [])}
+    issues = []
+    for cid in state.get("cited_ids", []):
+        case = cases.get(cid)
+        pos = note.find(f"[{cid}]")
+        if not case or pos < 0:
+            continue
+        if case["company"] == state.get("company"):
+            continue
+        names = {w for w in _words(case["company"]) if len(w) >= 4 and w not in GENERIC}
+        if not names & _words(note[max(0, pos - 150): pos + 150]):
+            issues.append(f"cited case {cid} without naming its company ({case['company']})")
+    return issues
+
+
+def compliance_reviewer(state: AgentState) -> dict:
     user = (f"<complaint>{_escape(state['narrative'])}</complaint>\n\n{_context(state)}\n\n"
             f"<customer_reply>{state['draft']}</customer_reply>\n\n"
             f"<reviewer_note>{state['reviewer_note']}</reviewer_note>")
     result, tokens = llm.structured(CheckResult, [("system", CHECK_PROMPT), ("user", user)])
-    if not result.passed:
-        issues += result.issues
+    issues = [] if result.passed else (result.issues or ["compliance check failed without detail"])
+    return {"compliance_issues": issues, "tokens": tokens}
+
+
+def citation_reviewer(state: AgentState) -> dict:
+    return {"citation_findings": citation_issues(state) + attribution_issues(state)}
+
+
+def review_gate(state: AgentState) -> dict:
+    issues = state.get("citation_findings", []) + state.get("compliance_issues", [])
     passed = not issues
     failures = state.get("failures", 0) + (0 if passed else 1)
-    update = {"check_passed": passed, "checked_at": time.time(), "check_notes": "; ".join(issues) or "ok",
-              "failures": failures, "tokens": state.get("tokens", 0) + tokens}
-    if not passed and rules.out_of_attempts(failures):
-        update |= {"decision": "escalate", "reason": "self-check failed after retry: " + "; ".join(issues)}
+    update = {"check_passed": passed, "checked_at": time.time(),
+              "check_notes": "; ".join(issues) or "ok", "failures": failures}
+    blocker = rules.redraft_blocker(failures, state.get("tokens", 0)) if not passed else None
+    if blocker:
+        update |= {"decision": "escalate", "reason": blocker + ": " + "; ".join(issues)}
     return update
 
 
