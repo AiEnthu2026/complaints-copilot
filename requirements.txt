@@ -10,6 +10,7 @@ langgraph
 mlflow
 mcp[cli]
 openai
+psycopg[binary,pool]
 pydantic
 pytest
 python-dotenv
