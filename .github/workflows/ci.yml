@@ -16,6 +16,20 @@ concurrency:
 jobs:
   lint-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: copilot
+          POSTGRES_PASSWORD: copilot
+          POSTGRES_DB: copilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U copilot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +39,11 @@ jobs:
           cache: pip
       - run: pip install -r requirements.lock ruff==0.17.6
       - run: ruff check eval agent tests ui api
-      - run: pytest -q
+      - run: pytest tests/unit -q
+      - name: Integration tests (Postgres)
+        env:
+          DATABASE_URL: postgresql://copilot:copilot@localhost:5432/copilot
+        run: pytest tests/integration -q
 
   changes:
     runs-on: ubuntu-latest
