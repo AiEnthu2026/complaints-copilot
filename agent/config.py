@@ -21,3 +21,4 @@ VS_INDEX = "dev.complaints.cc_embeddings_index"
 
 BUDGET_TZ = os.environ.get("BUDGET_TZ", "Australia/Sydney")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL")
+DATABASE_URL = os.getenv("DATABASE_URL")

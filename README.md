@@ -44,7 +44,7 @@ flowchart LR
 | compliance_reviewer | LLM judge: no outcome promises or case IDs in the reply, the note consistent with the case data, the reply addresses the complaint |
 | citation_reviewer | Code checks: every cited ID is a case the drafter saw, no case IDs in the reply, and a cited case from another company is named beside its citation |
 | review_gate | Joins both reviewers; up to 2 attempts, or until the request's token budget is reached, before escalation |
-| human_review | Pauses the run (LangGraph `interrupt`, SQLite checkpointer); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
+| human_review | Pauses the run (LangGraph `interrupt`, Postgres checkpointer when `DATABASE_URL` is set, otherwise SQLite); a reviewer approves, edits or rejects the draft in a Streamlit app or the CLI, from a separate process. A rejection escalates with the reviewer's reason |
 | log | JSONL audit record: IDs, decision, review action, SHA-256 of the final draft, agent latency and review wait; no complaint or draft text |
 
 Confidence is `0.5 × neighbour label agreement + 0.5 × top similarity`; drafts require at least 0.6.
@@ -62,7 +62,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Monitoring](docs/images/streamlit/monitoring.png)
 
-**Cost controls:** every model call goes through one function that records its tokens in a SQLite counter keyed by timezone and local business day (`BUDGET_TZ`, default Australia/Sydney), so runs that fail midway are still counted. A gate before guard escalates new runs once the day reaches 500,000 tokens. Each request has a 12,000-token budget, about 1.3x the largest run in the eval sets (median about 1,500, p95 4,300-6,300); a request over it escalates instead of drafting or redrafting, so a valid complaint is never dropped.
+**Cost controls:** every model call goes through one function that records its tokens in a counter (Postgres when configured, otherwise SQLite) keyed by timezone and local business day (`BUDGET_TZ`, default Australia/Sydney), so runs that fail midway are still counted. A gate before guard escalates new runs once the day reaches 500,000 tokens. Each request has a 12,000-token budget, about 1.3x the largest run in the eval sets (median about 1,500, p95 4,300-6,300); a request over it escalates instead of drafting or redrafting, so a valid complaint is never dropped.
 
 **Tool calling:** before the first draft, the model can look up more past cases (`search_cases`) or statistics for another issue (`get_stats`). Values the model must not control, the company and the complaint to exclude, are bound in code; `k` is clamped to 1–5 and the issue is validated against the 15 categories, and a bad call returns an error the model can correct. Research runs at most 3 rounds and only on the first draft; a redraft reuses what was found. Found cases are merged into the cases the citation check and the LLM judge read, so citing one passes. In live runs the model made no tool calls when the retrieved cases covered the complaint; on the same complaint the research step added about 1,400 tokens and 2 s (3,801 to 5,193 tokens). `python -m eval.tool_smoke <complaint_id>` forces a tool call to check the tools end to end.
 
@@ -72,6 +72,8 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 **Alerts:** `agent/alerts.py` posts to an incoming webhook (`ALERT_WEBHOOK_URL`, Slack or Discord format) at most once per alert kind per local day, deduplicated with an atomic insert in the usage store. The budget gate alerts when the daily cap is first reached, and `python -m agent.slo_check` reads the last 24 hours of the audit log, alerts on any SLO breach and exits non-zero, so a scheduler can run it. A failed send is logged to stderr and never fails the run; because the day's slot is claimed before sending, a failed send is not retried that day.
 
+**Shared state (Postgres):** with `DATABASE_URL` set, checkpoints (`PostgresSaver`) and the usage store (the daily token counter and alert claims) move to Postgres, so a run paused on one replica can be resumed on another and the daily cap counts tokens from every replica. Without it, both fall back to local SQLite, which the unit tests and CI use. The increment is a single `INSERT ... ON CONFLICT DO UPDATE`, so concurrent writers cannot lose updates: `python -m eval.usage_race 4 50` runs 4 processes writing 200 increments and checks that the total is exact. Connections set a 2-second lock timeout. `python -m eval.pg_smoke start|resume <thread>` pauses a graph in one process and resumes it in another. A live run paused for review was approved from the review CLI in a separate process, resuming from Postgres. Integration tests in tests/integration run only when `DATABASE_URL` is set. Tested locally against Postgres 17 in Docker.
+
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
 ![API endpoints](docs/images/api/endpoints.png)
@@ -80,7 +82,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![Container healthy](docs/images/docker/container-healthy.png)
 
-**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica because checkpoints, the audit log and the usage counter are local to the container. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
+**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica: the code supports a shared Postgres store, but none is provisioned in Azure yet. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
 ![Deployed health check](docs/images/deploy/health.png)
 
@@ -144,7 +146,7 @@ ui/             Streamlit review and monitoring app
 
 ## Running
 
-Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure.
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure, DATABASE_URL is optional; without it, checkpoints and the usage counter use local SQLite.
 
 ```
 python -m venv .venv
@@ -152,10 +154,13 @@ python -m venv .venv
 pip install -r requirements.lock
 python -m agent.run <complaint_id>
 python -m agent.slo_check
+python -m eval.pg_smoke start <thread>
+python -m eval.pg_smoke resume <thread>
 python -m eval.run_eval dev --runs 3 --tag <name>
 python -m eval.run_eval dev --tag <name> --gate
 python -m eval.run_eval dev --tag <name> --promote
 python -m eval.retrieval_eval dev
+python -m eval.usage_race 4 50
 python -m eval.guard_eval --gate
 python -m eval.tool_smoke <complaint_id>
 python -m eval.mcp_smoke
@@ -167,6 +172,7 @@ uvicorn api.main:app --host 127.0.0.1 --port 8765
 docker build -t complaints-copilot:dev .
 docker run --rm -p 127.0.0.1:8765:8000 --env-file .env complaints-copilot:dev
 infra\azure\bootstrap.cmd <storage-account-name>
+docker run -d --name copilot-pg -e POSTGRES_USER=copilot -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=copilot -p 5432:5432 -v copilot-pgdata:/var/lib/postgresql/data postgres:17
 terraform -chdir=infra/azure init -backend-config=backend.hcl
 terraform -chdir=infra/azure plan -out tfplan
 terraform -chdir=infra/azure apply tfplan
@@ -185,7 +191,9 @@ GitHub Actions runs ruff and the offline unit tests on every push and pull reque
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
 - The API has no authentication yet; the deployed app is reachable only from an allowlisted IP.
 - ACR Basic SKU; production would use Premium with a private endpoint.
-- Checkpoints, the audit log and the usage counter are local to the container, so the app runs as a single replica; scaling out needs a shared checkpointer (Postgres) and centralised logs.
+- The audit log is still a local file, so monitoring and `slo_check` see one replica's runs; checkpoints and the usage counter can be shared through Postgres.
+- The usage store opens a connection per call (no pool yet), and an unreachable database fails the run rather than skipping the count.
+- Checkpoints are never expired, so the tables grow with every run; a deployment would need a retention job.
 - The daily cap is checked when a run starts, so runs started together near the cap can overshoot it slightly.
 - The research step adds tokens and latency even when no tool is called; it sends the full context, so a shorter summary would cut that.
 - The company-attribution check matches company names near each citation, so another company's brand or subsidiary name (for example Comenity for Bread Financial) can be flagged.
