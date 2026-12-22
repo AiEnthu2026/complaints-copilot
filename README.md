@@ -72,7 +72,7 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 **Alerts:** `agent/alerts.py` posts to an incoming webhook (`ALERT_WEBHOOK_URL`, Slack or Discord format) at most once per alert kind per local day, deduplicated with an atomic insert in the usage store. The budget gate alerts when the daily cap is first reached, and `python -m agent.slo_check` reads the last 24 hours of the audit log, alerts on any SLO breach and exits non-zero, so a scheduler can run it. A failed send is logged to stderr and never fails the run; because the day's slot is claimed before sending, a failed send is not retried that day.
 
-**Shared state (Postgres):** with `DATABASE_URL` set, checkpoints (`PostgresSaver`) and the usage store (the daily token counter and alert claims) move to Postgres, so a run paused on one replica can be resumed on another and the daily cap counts tokens from every replica. Without it, both fall back to local SQLite, which the unit tests and CI use. The increment is a single `INSERT ... ON CONFLICT DO UPDATE`, so concurrent writers cannot lose updates: `python -m eval.usage_race 4 50` runs 4 processes writing 200 increments and checks that the total is exact. Connections set a 2-second lock timeout. `python -m eval.pg_smoke start|resume <thread>` pauses a graph in one process and resumes it in another. A live run paused for review was approved from the review CLI in a separate process, resuming from Postgres. Integration tests in tests/integration run only when `DATABASE_URL` is set. Tested locally against Postgres 17 in Docker.
+**Shared state (Postgres):** with `DATABASE_URL` set, checkpoints (`PostgresSaver`) and the usage store (the daily token counter and alert claims) move to Postgres, so a run paused on one replica can be resumed on another and the daily cap counts tokens from every replica. Without it, both fall back to local SQLite, which the unit tests use. The increment is a single `INSERT ... ON CONFLICT DO UPDATE`, so concurrent writers cannot lose updates: `python -m eval.usage_race 4 50` runs 4 processes writing 200 increments and checks that the total is exact. Connections set a 2-second lock timeout. `python -m eval.pg_smoke start|resume <thread>` pauses a graph in one process and resumes it in another. A live run paused for review was approved from the review CLI in a separate process, resuming from Postgres. Integration tests in `tests/integration` run in CI against a Postgres 17 service container, and are skipped locally without `DATABASE_URL`. Tested locally against Postgres 17 in Docker.
 
 **API:** FastAPI service over the same graph: `POST /complaints/{id}/runs` starts a run, `GET /runs/{id}` shows status or the pending review payload, and `POST /runs/{id}/review` approves, edits or rejects (409 if the run is not awaiting review, 422 on invalid input). The graph is built once at startup, and blocking runs execute in FastAPI's thread pool. Runs are audited with `source: api`.
 
@@ -140,13 +140,14 @@ infra/          Unity Catalog schema and volume setup
 infra/azure/    Terraform for ACR, Container Apps, Key Vault and identities; state bootstrap script
 eval/           set builder, agent eval, retrieval eval, guard injection set, promotion gate, results
 tests/unit/     offline unit tests
+tests/integration/  Postgres tests: service container in CI, skipped without DATABASE_URL
 scripts/        CFPB file upload helper
 ui/             Streamlit review and monitoring app
 ```
 
 ## Running
 
-Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure, DATABASE_URL is optional; without it, checkpoints and the usage counter use local SQLite.
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure. `DATABASE_URL` is optional; without it, checkpoints and the usage counter use local SQLite.
 
 ```
 python -m venv .venv
@@ -182,7 +183,7 @@ Pipelines run in order in Databricks after `infra/setup.sql`. The Vector Search 
 
 ## CI
 
-GitHub Actions runs ruff and the offline unit tests on every push and pull request, then builds the Docker image and checks that `/health` reports the commit. On merge to develop or main it signs in to Azure with OIDC and pushes the tested image to ACR. No cloud credentials are stored; pull request runs cannot reach Azure. The live eval runs manually before merges.
+GitHub Actions runs ruff, the offline unit tests and the Postgres integration tests on every push and pull request, then builds the Docker image and checks that `/health` reports the commit. On merge to develop or main it signs in to Azure with OIDC and pushes the tested image to ACR. No cloud credentials are stored; pull request runs cannot reach Azure. The live eval runs manually before merges.
 
 ## Known limitations
 
