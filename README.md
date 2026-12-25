@@ -78,11 +78,13 @@ Measured medians: retrieve 0.43 s, stats 1.05 s, so that segment drops from ~1.4
 
 ![API endpoints](docs/images/api/endpoints.png)
 
-**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it without credentials and checks that `/health` reports that commit. On merge to develop or main, CI signs in to Azure with OIDC (no stored credentials) and pushes the tested image to Azure Container Registry, tagged with the commit SHA.
+**Authentication:** every endpoint except `/health` needs a Microsoft Entra ID access token. The API checks the signature against Entra's public keys (cached, so Entra is not called per request), plus the issuer, audience and expiry; a missing or invalid token gets 401. Two app roles separate duties: `Runs.Start` starts runs and `Drafts.Approve` reviews drafts, either can read a run, and a missing role gets 403. `Drafts.Approve` can be assigned only to users, so an application identity cannot approve. The API refuses to start without its Entra settings. Unit tests sign tokens with a throwaway key and cover a wrong signature, audience, issuer, expiry and role; both roles were also checked locally with real Entra tokens.
+
+**Container:** slim, non-root Docker image with a healthcheck; secrets are injected at run time, never baked in. CI builds the image per commit (tagged with the SHA), starts it with placeholder Entra settings and no credentials and checks that `/health` reports that commit. On merge to develop or main, CI signs in to Azure with OIDC (no stored credentials) and pushes the tested image to Azure Container Registry, tagged with the commit SHA.
 
 ![Container healthy](docs/images/docker/container-healthy.png)
 
-**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is restricted to an allowlisted IP while the API has no authentication, and the app runs one replica: the code supports a shared Postgres store, but none is provisioned in Azure yet. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
+**Deployment:** Terraform (`infra/azure`) provisions Azure Container Registry, a Container Apps environment with Log Analytics, Key Vault and two managed identities. The app identity pulls images (`AcrPull`), calls Azure OpenAI with Entra tokens (`Cognitive Services OpenAI User`, no API key) and reads the Databricks token from Key Vault at run time; the token's value never enters Terraform state. Ingress is also restricted to an allowlisted IP, and the app runs one replica: the code supports a shared Postgres store, but none is provisioned in Azure yet. Verified: the deployed `/health` reports the deployed commit, and requests from a non-allowlisted network are refused.
 
 ![Deployed health check](docs/images/deploy/health.png)
 
@@ -147,7 +149,7 @@ ui/             Streamlit review and monitoring app
 
 ## Running
 
-Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure. `DATABASE_URL` is optional; without it, checkpoints and the usage counter use local SQLite.
+Requires Python 3.13, an Azure AI Foundry resource with `gpt-4.1-mini` and `text-embedding-3-small` deployments, and a Databricks workspace with a SQL warehouse. Settings are read from `.env`: `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `EMBED_DEPLOYMENT`, `CHAT_DEPLOYMENT`, `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`. `AZURE_OPENAI_API_KEY` is optional; without it, `DefaultAzureCredential` uses your `az login` locally or the managed identity in Azure. `DATABASE_URL` is optional; without it, checkpoints and the usage counter use local SQLite. The API also needs `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` from an app registration with the two roles above.
 
 ```
 python -m venv .venv
@@ -190,7 +192,6 @@ GitHub Actions runs ruff, the offline unit tests and the Postgres integration te
 - CFPB labels are noisy ground truth; US data, English narratives.
 - Model outputs vary between runs even at temperature 0; results are reported as ranges.
 - Confidence is over-calibrated for overlapping categories (for example advertising vs fees).
-- The API has no authentication yet; the deployed app is reachable only from an allowlisted IP.
 - ACR Basic SKU; production would use Premium with a private endpoint.
 - The audit log is still a local file, so monitoring and `slo_check` see one replica's runs; checkpoints and the usage counter can be shared through Postgres.
 - The usage store opens a connection per call (no pool yet), and an unreachable database fails the run rather than skipping the count.
@@ -198,6 +199,9 @@ GitHub Actions runs ruff, the offline unit tests and the Postgres integration te
 - The daily cap is checked when a run starts, so runs started together near the cap can overshoot it slightly.
 - The research step adds tokens and latency even when no tool is called; it sends the full context, so a shorter summary would cut that.
 - The company-attribution check matches company names near each citation, so another company's brand or subsidiary name (for example Comenity for Bread Financial) can be flagged.
+- Entra roles protect the API only: the Streamlit app and review CLI read the checkpoint store directly, with no sign-in.
+- The API does not record who approved a draft, and a user holding both roles can approve their own run.
+- The app registration is set up by hand, and authentication has not been deployed to Azure yet.
 
 ## Data
 
