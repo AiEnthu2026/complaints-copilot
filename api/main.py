@@ -8,13 +8,16 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from langgraph.types import Command
 from pydantic import BaseModel, Field, model_validator
 
-from agent import checkpoint
+from agent import checkpoint, config
 from agent.graph import build
 from agent.tools.sql import get_complaint
+from api.auth import require
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not (config.ENTRA_TENANT_ID and config.ENTRA_CLIENT_ID):
+        raise RuntimeError("ENTRA_TENANT_ID and ENTRA_CLIENT_ID must be set")
     with checkpoint.saver() as saver:
         app.state.graph = build(checkpointer=saver, human_review_enabled=True)
         yield
@@ -80,7 +83,7 @@ def health():
     return {"status": "ok", "version": os.environ.get("APP_VERSION", "dev")}
 
 
-@app.post("/complaints/{complaint_id}/runs", response_model=RunResult)
+@app.post("/complaints/{complaint_id}/runs", response_model=RunResult, dependencies=[Depends(require("Runs.Start"))])
 def start_run(complaint_id: int, graph=Depends(get_graph), load=Depends(get_loader)):
     complaint = load(complaint_id)
     if complaint is None:
@@ -92,7 +95,8 @@ def start_run(complaint_id: int, graph=Depends(get_graph), load=Depends(get_load
     return _result(run_id, state)
 
 
-@app.get("/runs/{run_id}", response_model=RunStatus)
+@app.get("/runs/{run_id}", response_model=RunStatus,
+         dependencies=[Depends(require("Runs.Start", "Drafts.Approve"))])
 def get_run(run_id: str, graph=Depends(get_graph)):
     snap, pending = _pending(graph, run_id)
     v = snap.values
@@ -101,7 +105,7 @@ def get_run(run_id: str, graph=Depends(get_graph)):
                      pending=pending[0] if pending else None)
 
 
-@app.post("/runs/{run_id}/review", response_model=RunResult)
+@app.post("/runs/{run_id}/review", response_model=RunResult, dependencies=[Depends(require("Drafts.Approve"))])
 def review(run_id: str, body: Review, graph=Depends(get_graph)):
     _, pending = _pending(graph, run_id)
     if not pending:

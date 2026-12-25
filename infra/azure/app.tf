@@ -125,6 +125,14 @@ resource "azurerm_container_app" "api" {
         name        = "DATABRICKS_TOKEN"
         secret_name = "databricks-token"
       }
+      env {
+        name  = "ENTRA_TENANT_ID"
+        value = data.azurerm_client_config.current.tenant_id
+      }
+      env {
+        name  = "ENTRA_CLIENT_ID"
+        value = var.entra_client_id
+      }
       liveness_probe {
         transport = "HTTP"
         port      = 8000

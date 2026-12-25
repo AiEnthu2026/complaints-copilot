@@ -23,3 +23,7 @@ variable "allowed_ip" {
   type      = string
   sensitive = true
 }
+variable "entra_client_id" {
+  type        = string
+  description = "Client ID of the API app registration"
+}

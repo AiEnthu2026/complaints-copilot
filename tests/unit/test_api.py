@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
+from api.auth import get_claims
 from api.main import app, get_graph, get_loader
 
 
@@ -21,6 +22,7 @@ class FakeGraph:
 
 
 def _client(graph, complaint=None):
+    app.dependency_overrides[get_claims] = lambda: {"roles": ["Runs.Start", "Drafts.Approve"]}
     app.dependency_overrides[get_graph] = lambda: graph
     app.dependency_overrides[get_loader] = lambda: (lambda cid: dict(complaint) if complaint else None)
     return TestClient(app)
